@@ -3,7 +3,7 @@
 
   /* ==========================================================================
      SetATime front end.
-     - api-demo.js / api-supabase.js provide the data (same methods in both).
+     - api-supabase.js provides the data (accounts, groups, hangouts, chat).
      - This file draws the screens and reacts to clicks.
      ========================================================================== */
 
@@ -14,7 +14,6 @@
     !CONFIG.supabaseUrl.includes("YOUR_") &&
     !CONFIG.supabaseAnonKey.includes("YOUR_"),
   );
-  const demo = !configured;
   let api = null;
 
   const $ = (s, root = document) => root.querySelector(s);
@@ -451,9 +450,8 @@
       ? "Already have an account?"
       : "New to SetATime?";
     $("#authSwitch").textContent = signup ? "Sign in" : "Create an account";
-    $("#authNote").textContent = demo
-      ? "Demo mode: accounts and data stay in this browser only. Add your Supabase keys in config.js for real accounts."
-      : "Your account and groups are securely stored in your SetATime project.";
+    $("#authNote").textContent = "Your account and groups are securely stored in your SetATime project.";
+    renderEmailHint();
   }
   function showAuthMessage(text, kind = "error") {
     let el = $("#authMessage");
@@ -471,7 +469,7 @@
   };
 
   /* ---------- password recovery ---------- */
-  function showPasswordResetModal(resetEmail) {
+  function showPasswordResetModal() {
     if (modalKind === "password-reset") return;
     showModal(
       `
@@ -514,11 +512,6 @@
   `,
       { kind: "password-reset" },
     );
-    if (!state.user && resetEmail)
-      $("#passwordResetForm").insertAdjacentHTML(
-        "afterbegin",
-        `<p class="hint" style="margin:0 0 12px">Demo mode sends no email, so you can choose a new password for ${escapeHTML(resetEmail)} right here.</p>`,
-      );
 
     onSubmit($("#passwordResetForm"), async (f) => {
       const password = String(f.get("password"));
@@ -532,7 +525,7 @@
         throw new Error("Your passwords do not match.");
       }
 
-      const user = await api.updatePassword(password, resetEmail);
+      const user = await api.updatePassword(password);
       state.user = user || (await api.getSession());
 
       closeModal();
@@ -565,12 +558,6 @@
         return;
       }
 
-      if (demo) {
-        if (await api.hasAccount(email)) showPasswordResetModal(email);
-        else showAuthMessage("There is no demo account with that email in this browser.");
-        return;
-      }
-
       forgotPasswordButton.disabled = true;
 
       try {
@@ -596,6 +583,67 @@
   $("#authSwitch").addEventListener("click", () => {
     clearAuthMessage();
     setAuthMode(state.authMode === "signup" ? "signin" : "signup");
+  });
+
+  /* ---------- does this email already have an account? ---------- */
+  // known: true (has account), false (new), null (not checked / could not check)
+  const emailCheck = { email: "", known: null, timer: null, seq: 0 };
+  function renderEmailHint() {
+    const el = $("#emailHint");
+    if (!el) return;
+    const email = $("#authEmail").value.trim();
+    const signup = state.authMode === "signup";
+    let text = "",
+      cls = "";
+    if (email && emailCheck.email === email.toLowerCase() && emailCheck.known === true) {
+      text = signup
+        ? "This email already has an account. Sign in instead."
+        : "Welcome back! Enter your password to sign in.";
+      cls = "ok";
+    } else if (email && emailCheck.email === email.toLowerCase() && emailCheck.known === false) {
+      text = signup
+        ? "New here. Pick a name and password to create your account."
+        : "There's no account with this email yet. Create one below.";
+      cls = "new";
+    }
+    el.textContent = text;
+    el.className = "email-hint " + cls;
+    el.classList.toggle("hidden", !text);
+  }
+  async function checkEmail() {
+    const input = $("#authEmail");
+    const email = input.value.trim();
+    if (!email || !input.checkValidity()) {
+      emailCheck.email = "";
+      emailCheck.known = null;
+      renderEmailHint();
+      return;
+    }
+    const key = email.toLowerCase();
+    if (emailCheck.email === key && emailCheck.known !== null) return;
+    const seq = ++emailCheck.seq;
+    let known = null;
+    try {
+      known = await api.emailHasAccount(email);
+    } catch (e) {
+      known = null;
+    }
+    if (seq !== emailCheck.seq) return; // they kept typing
+    emailCheck.email = key;
+    emailCheck.known = known;
+    if (known === true && state.authMode === "signup") setAuthMode("signin");
+    else if (known === false && state.authMode === "signin") setAuthMode("signup");
+    else renderEmailHint();
+  }
+  $("#authEmail").addEventListener("input", () => {
+    clearTimeout(emailCheck.timer);
+    emailCheck.known = null;
+    renderEmailHint();
+    emailCheck.timer = setTimeout(checkEmail, 450);
+  });
+  $("#authEmail").addEventListener("blur", () => {
+    clearTimeout(emailCheck.timer);
+    checkEmail();
   });
   $("#authForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1093,13 +1141,13 @@
       .map(
         (a, i) => `
       <div class="availability-row has-from" data-day="${i}">
-        <div class="day-label">${SHORT_DAYS[i]}<strong>${DAYS[i]}</strong></div>
+        <div class="day-label"><strong>${DAYS[i]}</strong></div>
         <select aria-label="${DAYS[i]} status" data-status>
           <option value="not_available" ${a.status === "not_available" ? "selected" : ""}>Not available</option>
           <option value="available" ${a.status === "available" || a.status === "after_work" ? "selected" : ""}>Available</option>
             <option value="private" ${a.status === "private" ? "selected" : ""}>Private / invite only</option>
         </select>
-        <input aria-label="${DAYS[i]} guest limit" data-limit type="number" min="0" max="30" value="${Number(a.guest_limit) || 0}" title="Maximum guests (0 means no limit)">
+        <label class="avail-lim" title="Most friends who can join. Leave empty for no limit."><span>Max guests</span><input aria-label="${DAYS[i]} maximum guests" data-limit type="number" inputmode="numeric" min="0" max="30" placeholder="No limit" value="${Number(a.guest_limit) || ""}"></label>
         <label class="avail-from" title="Friends can only ask to hang out from this time. Leave empty for any time."><span>Asks from</span><input aria-label="${DAYS[i]}: friends can ask from" data-from type="time" value="${escapeHTML(a.available_from || "")}"></label>
       </div>`,
       )
@@ -1414,15 +1462,15 @@
           .join("")
       : '<span class="pl-none">No hangouts</span>';
     const control = cfg.editable
-      ? `<select aria-label="${dayLong(d)} status" data-pl-status="${ymd}">${statusOptions(info.status)}</select><input type="number" min="0" max="30" value="${info.guest_limit}" data-pl-limit="${ymd}" aria-label="${dayLong(d)} guest limit" title="Maximum guests (0 means no limit)"><label class="pl-from" title="Friends can only ask from this time. Leave empty for any time."><span>Asks from</span><input type="time" data-pl-from="${ymd}" value="${escapeHTML(info.available_from || "")}" aria-label="${dayLong(d)}: friends can ask from"></label>`
+      ? `<select aria-label="${dayLong(d)} status" data-pl-status="${ymd}">${statusOptions(info.status)}</select><label class="pl-lim" title="Most friends who can join. Leave empty for no limit."><span>Max guests</span><input type="number" inputmode="numeric" min="0" max="30" placeholder="No limit" value="${info.guest_limit || ""}" data-pl-limit="${ymd}" aria-label="${dayLong(d)} maximum guests"></label><label class="pl-from" title="Friends can only ask from this time. Leave empty for any time."><span>Asks from</span><input type="time" data-pl-from="${ymd}" value="${escapeHTML(info.available_from || "")}" aria-label="${dayLong(d)}: friends can ask from"></label>`
       : `<span class="pl-row-status">${PLANNER_STATUS[info.status] || ""}${info.status !== "not_available" && info.available_from ? ` · asks from ${escapeHTML(info.available_from)}` : ""}${info.guest_limit ? ` · up to ${plural(info.guest_limit, "guest")}` : ""}</span>`;
     const actions = cfg.editable
-      ? `${info.custom ? `<button type="button" class="link-button" data-pl-reset="${ymd}">Back to usual</button>` : ""}<button type="button" class="link-button" data-pl-plan="${ymd}">＋ Hangout</button>`
+      ? `${info.custom ? `<button type="button" class="link-button" data-pl-reset="${ymd}">Back to usual</button>` : ""}<button type="button" class="link-button" data-pl-day="${escapeHTML(cfg.owner)}|${ymd}">Day overview</button><button type="button" class="link-button" data-pl-plan="${ymd}">＋ Hangout</button>`
       : ymd >= todayYmd
         ? `<button type="button" class="btn btn-secondary btn-sm" data-pl-day="${escapeHTML(cfg.owner)}|${ymd}">Ask</button>`
         : "";
     return `<div class="pl-row st-${info.status} ${ymd === todayYmd ? "today" : ""} ${info.custom ? "custom" : ""}" data-pl-row="${ymd}" ${!cfg.editable && ymd >= todayYmd ? `data-pl-day="${escapeHTML(cfg.owner)}|${ymd}"` : ""}>
-      <div class="pl-row-day"><b>${d.toLocaleDateString("en", { weekday: "short" })}</b><span>${d.getDate()} ${d.toLocaleDateString("en", { month: "short" })}</span></div>
+      <div class="pl-row-day" ${cfg.editable ? `data-pl-day="${escapeHTML(cfg.owner)}|${ymd}" role="button" tabindex="0" title="See requests, invites and hangouts"` : ""}><b>${d.toLocaleDateString("en", { weekday: "short" })}</b><span>${d.getDate()} ${d.toLocaleDateString("en", { month: "short" })}</span>${cfg.editable && dayTodo(ymd) ? `<span class="pl-todo">${dayTodo(ymd)} to answer</span>` : ""}</div>
       <div class="pl-row-main"><div class="pl-row-ctl">${control}</div><div class="pl-row-hangs">${hangs}</div></div>
       <div class="pl-row-act">${actions}</div></div>`;
   }
@@ -1451,7 +1499,7 @@
             .slice(0, 2)
             .map(
               (h) =>
-                `<span class="pl-chip ${plannerKind(h)}" ${cfg.editable && h.id ? `data-event-id="${escapeHTML(h.id)}"` : ""} title="${escapeHTML(h.title)}"><em>${clock(h._start)}</em> ${escapeHTML(h.title)}</span>`,
+                `<span class="pl-chip ${plannerKind(h)}" title="${escapeHTML(h.title)}"><em>${clock(h._start)}</em> ${escapeHTML(h.title)}</span>`,
             )
             .join("") + (hs.length > 2 ? `<span class="pl-more">+${hs.length - 2}</span>` : "");
         const cls = [
@@ -1461,7 +1509,7 @@
           info.ymd === todayYmd ? "today" : "",
           info.ymd < todayYmd ? "past" : "",
         ].join(" ");
-        return `<button type="button" class="${cls}" ${!cfg.editable && info.ymd < todayYmd ? "disabled" : ""} data-pl-day="${escapeHTML(cfg.owner)}|${info.ymd}" aria-label="${dayLong(d)}: ${PLANNER_STATUS[info.status]}${hs.length ? ", " + plural(hs.length, "hangout") : ""}"><span class="pl-num">${d.getDate()}</span><span class="pl-chips">${chips}</span></button>`;
+        return `<button type="button" class="${cls}" ${!cfg.editable && info.ymd < todayYmd ? "disabled" : ""} data-pl-day="${escapeHTML(cfg.owner)}|${info.ymd}" aria-label="${dayLong(d)}: ${PLANNER_STATUS[info.status]}${hs.length ? ", " + plural(hs.length, "hangout") : ""}"><span class="pl-num">${d.getDate()}</span>${cfg.editable && dayTodo(info.ymd) ? `<span class="pl-todo" title="${plural(dayTodo(info.ymd), "thing")} to answer">${dayTodo(info.ymd)}</span>` : ""}<span class="pl-chips">${chips}</span></button>`;
       }).join("");
       body = `<div class="pl-grid">${head}${cells}</div>`;
     } else {
@@ -1488,8 +1536,7 @@
       </div>
       ${cfg.note ? `<p class="hint">${escapeHTML(cfg.note)}</p>` : ""}
       ${body}
-      <div class="pl-legend"><span><i class="lg st-available"></i>Available</span><span><i class="lg st-private"></i>Invite only</span><span><i class="lg dot open"></i>Open hangout</span></div>
-      <p class="hint">${cfg.editable ? "Tap a day to change it or plan a hangout. Changes are saved automatically and your friends see this planner too." : "Tap any day to ask for a moment."}</p>`;
+      <p class="hint">${cfg.editable ? "Tap a day to see its requests, invites and hangouts, answer them, or change the day. Changes are saved automatically and your friends see this planner too." : "Tap any day to ask for a moment."}</p>`;
   }
   function renderMyPlanner() {
     const el = $("#plannerMine");
@@ -1549,38 +1596,135 @@
     const el = $("#saveStatus");
     if (el && modalKind === "daysheet") el.textContent = msg;
   };
+  // What happened (or will happen) on one day: requests, invites, guests, hangouts.
+  let daySheetYmd = null;
+  const dsGuests = {}; // hangout id -> guest list, so re-drawing the sheet doesn't flicker
+  const dsHangouts = (ymd) =>
+    state.hangouts
+      .filter((h) => {
+        if (localYmd(h._start) !== ymd) return false;
+        if (h.host_id === me()) return true;
+        return (h.hangout_invites || []).some((i) => i.user_id === me());
+      })
+      .sort((a, b) => a._start - b._start);
+  const dayTodo = (ymd) =>
+    state.moments.filter((m) => m.status === "pending" && m.proposed_by !== me() && localYmd(new Date(m.starts_at)) === ymd).length +
+    state.hangouts.filter(
+      (h) =>
+        h.host_id !== me() &&
+        h._end >= new Date() &&
+        localYmd(h._start) === ymd &&
+        (h.hangout_invites || []).some((i) => i.user_id === me() && i.status === "invited"),
+    ).length;
+  const dsMoments = (ymd) =>
+    state.moments
+      .filter((m) => (m.status === "pending" || m.status === "declined") && localYmd(new Date(m.starts_at)) === ymd)
+      .sort((a, b) => t(a.starts_at) - t(b.starts_at));
+  function dsGuestsHTML(h) {
+    const list = dsGuests[h.id];
+    if (!list) return '<p class="hint">Loading guests…</p>';
+    if (!list.length) return '<p class="hint">Nobody invited yet.</p>';
+    const by = (st) => list.filter((g) => g.status === st);
+    const part = (title, arr) =>
+      arr.length
+        ? `<div class="ds-group"><small>${title} · ${arr.length}</small><div class="ds-people">${arr
+            .map((g) => {
+              const p = person(g.user_id);
+              return `<span class="ds-person" data-profile="${escapeHTML(g.user_id)}">${avatarImg(p)}${escapeHTML(p.display_name)}${g.comment ? `<em>“${escapeHTML(g.comment)}”</em>` : ""}</span>`;
+            })
+            .join("")}</div></div>`
+        : "";
+    return (
+      part("Want to come", by("going")) +
+      part("Invited, no answer yet", by("invited")) +
+      part("Can't make it", by("declined"))
+    );
+  }
+  function dsHangoutCard(h) {
+    const past = h._end < new Date();
+    const mine = h.host_id === me();
+    const inv = (h.hangout_invites || []).find((i) => i.user_id === me());
+    const host = escapeHTML(person(h.host_id).display_name);
+    let role = "",
+      actions = "",
+      extra = "";
+    const rsvp = (st, label, primary) =>
+      `<button type="button" class="btn ${primary ? "btn-primary" : "btn-secondary"} btn-sm" data-rsvp="${escapeHTML(h.id)}:${st}">${label}</button>`;
+    if (mine) {
+      role = past ? "You hosted this" : "You're hosting";
+      extra = `<div class="ds-guests" data-ds-guests="${escapeHTML(h.id)}">${dsGuestsHTML(h)}</div>`;
+    } else if (inv && inv.status === "invited") {
+      role = past ? `${host} invited you` : `${host} invited you. Will you come?`;
+      if (!past)
+        actions = `<input class="rsvp-comment" maxlength="200" placeholder="Add a comment (optional)" aria-label="Optional comment"><div class="moment-actions">${rsvp("going", "Accept", true)}${rsvp("declined", "Decline", false)}</div>`;
+    } else if (inv && inv.status === "going") {
+      role = past ? `You went. Hosted by ${host}` : `You're going. Hosted by ${host}`;
+      if (!past) actions = `<div class="moment-actions">${rsvp("declined", "Can't make it", false)}</div>`;
+    } else if (inv && inv.status === "declined") {
+      role = `You said no. Hosted by ${host}`;
+      if (!past) actions = `<div class="moment-actions">${rsvp("going", "Actually, I'll come", true)}</div>`;
+    }
+    const tag = past ? "Past" : mine ? plannerTag(h) : inv && inv.status === "going" ? "Going" : inv && inv.status === "declined" ? "Declined" : "Invited";
+    return `<div class="moment-item ds-card ${past ? "past" : ""}"><div class="moment-head"><div class="moment-copy"><strong>${escapeHTML(h.title)}</strong><span>${clock(h._start)} – ${clock(h._end)} · ${role}</span></div><span class="moment-badge">${tag}</span></div>${extra}${actions}<button type="button" class="link-button ds-open" data-event-id="${escapeHTML(h.id)}">Open details ›</button></div>`;
+  }
+  async function dsLoadGuests(ymd) {
+    const hosted = dsHangouts(ymd).filter((h) => h.host_id === me() && !dsGuests[h.id]);
+    for (const h of hosted) {
+      try {
+        const list = (await api.listGuests(h.id)) || [];
+        await refreshProfiles(list.map((g) => g.user_id));
+        dsGuests[h.id] = list;
+      } catch (e) {
+        console.warn("Could not load guests", e);
+        dsGuests[h.id] = [];
+      }
+      if (modalKind !== "daysheet" || daySheetYmd !== ymd) return;
+      const el = $(`[data-ds-guests="${h.id}"]`);
+      if (el) el.innerHTML = dsGuestsHTML(h);
+    }
+  }
   function renderDaySheet(ymd) {
     const box = $("#daySheet");
     if (!box) return;
+    daySheetYmd = ymd;
     const d = new Date(`${ymd}T12:00`);
     const info = dayInfo(d, state.availability, state.availDays);
-    const hs = hangsOn(myPlannerHangouts(), ymd);
-    $("#daySub").textContent = info.custom
-      ? "Set just for this day."
-      : "Following your usual week. Change it to set this day only.";
-    box.innerHTML = `<div class="form-row"><label class="field"><span>Status</span><select data-ds-status>${statusOptions(info.status)}</select></label><label class="field"><span>Maximum guests</span><input type="number" data-ds-limit min="0" max="30" value="${info.guest_limit}" title="0 means no limit"></label></div>
+    const past = ymd < localYmd(new Date());
+    const hs = dsHangouts(ymd);
+    const ms = dsMoments(ymd);
+    const toAnswer = dayTodo(ymd);
+    const bits = [];
+    if (toAnswer) bits.push(`${plural(toAnswer, "thing")} to answer`);
+    if (hs.length) bits.push(plural(hs.length, "hangout"));
+    $("#daySub").textContent = bits.length ? bits.join(" · ") : "Nothing planned on this day.";
+    const requests = ms.length
+      ? `<div class="detail-panel"><strong>Requests</strong><div class="moment-list" style="margin-top:12px">${ms.map(momentCard).join("")}</div></div>`
+      : "";
+    const hangouts = hs.length
+      ? `<div class="detail-panel"><strong>Hangouts</strong><div class="moment-list" style="margin-top:12px">${hs.map(dsHangoutCard).join("")}</div></div>`
+      : "";
+    const empty = !ms.length && !hs.length ? `<div class="empty-state">No requests, invites or hangouts on this day.</div>` : "";
+    const settings = past
+      ? ""
+      : `<div class="detail-panel"><strong>Your availability this day</strong><p class="hint" style="margin:6px 0 12px">${info.custom ? "Set just for this day." : "Following your usual week. Change it to set this day only."}</p>
+      <div class="form-row"><label class="field"><span>Status</span><select data-ds-status>${statusOptions(info.status)}</select></label><label class="field"><span>Maximum guests</span><input type="number" inputmode="numeric" data-ds-limit min="0" max="30" placeholder="No limit" value="${info.guest_limit || ""}"></label></div>
       <label class="field"><span>Friends can ask from (optional)</span><input type="time" data-ds-from value="${escapeHTML(info.available_from || "")}"></label>
-      ${info.custom ? `<button type="button" class="link-button" data-pl-reset="${ymd}">Back to my usual week</button>` : ""}
-      <div class="detail-panel"><strong>Hangouts</strong>${
-        hs.length
-          ? hs
-              .map(
-                (h) =>
-                  `<button type="button" class="pl-hang-row" data-event-id="${escapeHTML(h.id)}"><span>${clock(h._start)}–${clock(h._end)}</span><b>${escapeHTML(h.title)}</b><small>${plannerTag(h)}</small></button>`,
-              )
-              .join("")
-          : '<p class="hint" style="margin:6px 0 0">No hangouts on this day yet.</p>'
-      }</div>`;
+      ${info.custom ? `<button type="button" class="link-button" data-pl-reset="${ymd}">Back to my usual week</button>` : ""}</div>`;
+    box.innerHTML = requests + hangouts + empty + settings;
+    dsLoadGuests(ymd);
   }
   function openDaySheet(ymd) {
     const d = new Date(`${ymd}T12:00`);
+    const past = ymd < localYmd(new Date());
+    Object.keys(dsGuests).forEach((k) => delete dsGuests[k]); // fresh guest lists each time it opens
     showModal(
       `<h2>${dayLong(d)}</h2><p class="modal-sub" id="daySub"></p><div id="daySheet"></div>
-      <div class="modal-actions"><span class="save-status" id="saveStatus" role="status" aria-live="polite">Changes are saved automatically</span><button type="button" class="btn btn-secondary" data-pl-plan="${ymd}">Plan a hangout</button><button type="button" class="btn btn-primary" data-close>Done</button></div>`,
+      <div class="modal-actions"><span class="save-status" id="saveStatus" role="status" aria-live="polite">${past ? "" : "Changes are saved automatically"}</span>${past ? "" : `<button type="button" class="btn btn-secondary" data-pl-plan="${ymd}">Plan a hangout</button>`}<button type="button" class="btn btn-primary" data-close>Done</button></div>`,
       { kind: "daysheet" },
     );
     renderDaySheet(ymd);
-    $("#daySheet").addEventListener("change", () => {
+    $("#daySheet").addEventListener("change", (e) => {
+      if (!e.target.closest("[data-ds-status],[data-ds-limit],[data-ds-from]")) return; // not a comment box
       const box = $("#daySheet");
       const status = $("[data-ds-status]", box).value;
       const limit = Math.max(0, Math.min(30, Number($("[data-ds-limit]", box).value) || 0));
@@ -1874,6 +2018,7 @@
     renderMoments();
     renderBadges();
     if (modalKind === "notifications") showNotifications();
+    else if (modalKind === "daysheet" && daySheetYmd) renderDaySheet(daySheetYmd);
   }
 
   function momentCard(m) {
@@ -1917,6 +2062,7 @@
     renderEvents("#allEvents");
     renderStats();
     renderChecklist();
+    renderMyPlanner();
     toast(message);
   }
 
@@ -2629,18 +2775,22 @@
   }
   async function answerInvite(value, el) {
     const [id, status] = value.split(":");
-    const box = el && el.closest(".invite-item, #hangoutRsvp");
+    const box = el && el.closest(".invite-item, #hangoutRsvp, .ds-card");
     const input = box && box.querySelector(".rsvp-comment");
     await api.respondToHangout(id, status, input ? input.value : "");
     const wasNotifications = modalKind === "notifications";
+    const wasDaySheet = modalKind === "daysheet";
     await loadCore();
     await refreshProfiles();
     renderEvents("#homeEvents");
     renderEvents("#allEvents");
     renderStats();
     renderBadges();
+    renderMyPlanner();
     if (wasNotifications) showNotifications();
-    else {
+    else if (wasDaySheet) {
+      if (modalKind === "daysheet" && daySheetYmd) renderDaySheet(daySheetYmd);
+    } else {
       const h = state.hangouts.find((x) => x.id === id);
       if (h) showHangout(h);
     }
@@ -2863,7 +3013,7 @@
         </section>
         <section class="set-section"><h3>Notifications</h3><div id="notifyBox"></div></section>
         <section class="set-section"><h3>Account</h3>
-          <p class="hint" style="margin:0 0 10px">Signed in as ${escapeHTML((state.user && state.user.email) || "")}${demo ? ". Demo mode: your data stays in this browser." : ""}</p>
+          <p class="hint" style="margin:0 0 10px">Signed in as ${escapeHTML((state.user && state.user.email) || "")}</p>
           <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn btn-secondary btn-sm" data-action="change-password">Change password</button><button type="button" class="btn btn-secondary btn-sm" data-action="sign-out">Sign out</button></div>
         </section>
         <div class="modal-actions"><span class="save-status" id="saveStatus" role="status" aria-live="polite">Changes are saved automatically</span><button type="button" class="btn btn-primary" data-close>Done</button></div>
@@ -3350,7 +3500,10 @@
         ),
       );
     } else {
-      api = window.SetATimeApi.demo();
+      showView("auth");
+      showAuthMessage("SetATime isn't connected to its database yet. Add your Supabase URL and key in config.js (see SETUP.md), then reload.");
+      $$("#authForm input, #authForm button, #authSwitch").forEach((el) => (el.disabled = true));
+      return;
     }
     api.onAuthChange((event, user) => {
       if (event === "PASSWORD_RECOVERY") {

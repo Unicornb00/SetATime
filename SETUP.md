@@ -17,13 +17,14 @@
       10. `supabase-background-update.sql`      a picture as your background (Settings > Appearance)
       11. `supabase-profilehangouts-update.sql` friends' agenda pages also show hangouts they are going to
       12. `supabase-monthplanner-update.sql`   week + month planner: set a status for one specific date
+      13. `supabase-emailcheck-update.sql`      sign-in screen tells people if an email already has an account
 3. Supabase > Project Settings > API: copy the Project URL and the `anon` public key into `config.js`.
    Never use the `service_role` key in this file.
 4. Optional while testing: Authentication > Providers > Email > turn off "Confirm email".
 5. Upload ALL files to your website (https), then hard-refresh the page (Ctrl+Shift+R, or Cmd+Shift+R on Mac).
 
-If config.js still says YOUR_..., the app runs in demo mode: data stays in one browser and
-friends from other devices can never appear.
+config.js must contain your own Supabase URL and anon key. Until it does, the site shows a message
+that it isn't connected yet and nobody can sign in.
 
 ## Forgot password by email
 

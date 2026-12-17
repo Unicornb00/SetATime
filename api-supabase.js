@@ -10,8 +10,6 @@
 
   window.SetATimeApi = window.SetATimeApi || {};
   window.SetATimeApi.supabase = (client) => ({
-    isDemo: false,
-
     /* ---- accounts ---- */
     async getSession() {
       const { data } = await client.auth.getSession();
@@ -33,6 +31,12 @@
     async signIn({ email, password }) {
       return must(await client.auth.signInWithPassword({ email, password }))
         .user;
+    },
+    // true = this email has an account, false = it doesn't, null = couldn't check (update not installed yet)
+    async emailHasAccount(email) {
+      const { data, error } = await client.rpc("email_has_account", { p_email: email });
+      if (error) return null;
+      return Boolean(data);
     },
     async signOut() {
       await client.auth.signOut();

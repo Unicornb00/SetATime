@@ -1409,10 +1409,6 @@ textarea:focus-visible {
 .pl-row-hangs { display: flex; flex-wrap: wrap; gap: 6px; }
 .pl-row-act { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .pl-none { font-size: 11px; color: var(--soft); }
-.pl-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11px; color: var(--muted); }
-.pl-legend .lg { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 5px; vertical-align: -2px; border: 1px solid var(--accent-line); }
-.pl-legend .lg.dot { border-radius: 50%; background: var(--accent); border-color: var(--accent); }
-.pl-legend .lg.dot.private { background: transparent; border: 1.5px solid var(--accent); }
 .pl-hang-row { display: flex; gap: 10px; align-items: baseline; width: 100%; margin-top: 8px; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
 .pl-hang-row span { color: var(--muted); white-space: nowrap; }
 .pl-hang-row small { margin-left: auto; color: var(--soft); }
@@ -2322,3 +2318,65 @@ button { touch-action: manipulation; }
   .main-area { width: 100%; padding: 0; }
   body { background: #fff; color: #000; }
 }
+
+/* the clock icon inside time fields is gone: type the time instead */
+input[type="time"]::-webkit-calendar-picker-indicator { display: none; -webkit-appearance: none; }
+
+/* day sheet: requests, invites and hangouts on one day */
+.ds-card + .ds-card, .moment-item + .moment-item { margin-top: 10px; }
+.ds-card.past { opacity: 0.7; }
+.ds-card .ds-open { margin-top: 10px; padding-left: 0; }
+.ds-card .rsvp-comment { margin-top: 12px; }
+.ds-guests { margin-top: 10px; }
+.ds-group { margin-top: 10px; }
+.ds-group small { display: block; margin-bottom: 6px; font-size: 11px; color: var(--soft); }
+.ds-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.ds-person { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; cursor: pointer; max-width: 100%; }
+.ds-person .avatar { width: 22px; height: 22px; }
+.ds-person em { font-style: normal; color: var(--soft); overflow-wrap: anywhere; }
+
+.pl-todo { position: absolute; top: 5px; right: 6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 700 10px/18px Manrope, sans-serif; text-align: center; }
+.pl-row-day[data-pl-day] { cursor: pointer; }
+.pl-row-day .pl-todo { position: static; display: inline-block; margin-top: 4px; height: auto; padding: 2px 8px; line-height: 1.4; color: var(--on-accent); }
+.pl-row-day .pl-todo { white-space: nowrap; font-size: 9px; padding: 1px 7px; border-radius: 8px; align-self: flex-start; }
+@media (max-width: 640px) {
+  .pl-cell .pl-todo { top: 2px; right: 2px; min-width: 13px; height: 13px; padding: 0 3px; font-size: 8px; line-height: 13px; }
+}
+
+/* ---------- usual week editor: one clear layout for every screen size ---------- */
+.availability-editor .availability-row.has-from {
+  display: grid;
+  grid-template-columns: 92px minmax(150px, 1fr) 140px 170px;
+  grid-template-areas: "day sel lim from";
+  align-items: end;
+  gap: 10px 12px;
+}
+.availability-editor .availability-row .day-label { grid-area: day; align-self: center; display: block; }
+.availability-editor .availability-row select { grid-area: sel; width: 100%; max-width: none; }
+.availability-editor .availability-row .avail-lim { grid-area: lim; }
+.availability-editor .availability-row .avail-from { grid-area: from; }
+.avail-lim, .avail-from { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; font-size: 10px; color: var(--soft); }
+.avail-lim span, .avail-from span { white-space: nowrap; }
+.availability-editor .availability-row input { width: 100%; max-width: none; min-width: 0; }
+.availability-editor .availability-row input[type="time"] { -webkit-appearance: none; appearance: none; min-height: 38px; }
+.pl-lim { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--soft); }
+.pl-lim span { white-space: nowrap; }
+.pl-row-ctl .pl-lim input { width: 84px; }
+@media (max-width: 700px) {
+  .availability-editor .availability-row.has-from {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "day day" "sel sel" "lim from";
+    padding: 12px;
+  }
+  .availability-editor .availability-row input[type="time"],
+  .availability-editor .availability-row input[type="number"] { height: 44px; padding: 0 10px; }
+  .pl-row-ctl { flex-wrap: wrap; }
+  .pl-row-ctl select { flex: 1 1 100%; }
+  .pl-row-ctl .pl-lim, .pl-row-ctl .pl-from { flex: 1 1 calc(50% - 8px); }
+  .pl-row-ctl .pl-lim input, .pl-row-ctl .pl-from input { flex: 1 1 auto; width: 100%; min-width: 0; }
+}
+
+/* sign-in: message under the email field */
+.email-hint { margin: -6px 0 12px; font-size: 12px; line-height: 1.4; }
+.email-hint.ok { color: var(--green); }
+.email-hint.new { color: var(--accent-text); }
