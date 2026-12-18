@@ -1033,6 +1033,7 @@
      NAVIGATION
      ========================================================================== */
   function navigate(page) {
+    if (page === "groups") page = "friends";
     if (!PAGES[page]) page = "home";
     state.page = page;
     $$(".page").forEach((p) =>
@@ -1086,11 +1087,31 @@
   const availableDays = () =>
     state.availability.filter((a) => a.status !== "not_available").length;
 
+  // Home: only what needs an answer from you right now.
+  function renderAttention() {
+    const el = $("#attention");
+    if (!el || !state.user) return;
+    const rows = [];
+    const inv = pendingInvites().length,
+      mom = awaitingMe().length,
+      req = incoming().length,
+      unread = state.socialError ? 0 : totalUnread();
+    if (inv) rows.push([`You have ${plural(inv, "hangout invite")}`, "Say if you're going", "notifications"]);
+    if (mom) rows.push([`${plural(mom, "friend")} asked to hang out`, "Accept or suggest another time", "notifications"]);
+    if (req) rows.push([`${plural(req, "friend request")}`, "Accept or decline", "friends"]);
+    if (unread) rows.push([`${plural(unread, "unread message")}`, "Open your chats", "chats"]);
+    el.classList.toggle("hidden", !rows.length);
+    el.innerHTML = rows.length
+      ? `<div class="panel-head"><div><h2>Needs your answer</h2></div></div>` +
+        rows
+          .map(([t1, t2, go]) =>
+            `<button class="check-row" ${go === "notifications" ? 'data-action="notifications"' : `data-page="${go}"`}><span class="check-dot attn">!</span><span><strong>${t1}</strong><small>${t2}</small></span><span class="event-arrow">›</span></button>`,
+          )
+          .join("")
+      : "";
+  }
   function renderStats() {
-    $("#statHangouts").textContent = upcoming().length;
-    $("#statGroups").textContent = state.groups.length;
-    $("#statDays").textContent = plural(availableDays(), "day");
-    $("#statFriends").textContent = friends().length;
+    renderAttention();
   }
 
   function renderChecklist() {
@@ -1211,6 +1232,19 @@
       toast(errMsg(e, "Could not save availability."));
     }
   }
+  const advKey = "setatime_adv_options";
+  const setAdv = (on) => {
+    $("#agendaMine").classList.toggle("show-adv", on);
+    const b = $("#advToggle");
+    b.textContent = on ? "Hide extra options" : "Show extra options";
+    b.setAttribute("aria-pressed", String(on));
+  };
+  try { setAdv(localStorage.getItem(advKey) === "1"); } catch (e) { setAdv(false); }
+  $("#advToggle").addEventListener("click", () => {
+    const on = !$("#agendaMine").classList.contains("show-adv");
+    setAdv(on);
+    try { localStorage.setItem(advKey, on ? "1" : "0"); } catch (e) {}
+  });
   $("#availabilityEditor").addEventListener("change", () => {
     state.availDraft = readEditor();
     setAvailStatus("Saving…");
@@ -1233,7 +1267,7 @@
     if (!items.length) {
       $(target).innerHTML = past
         ? '<div class="empty-state">No previous hangouts yet. Finished hangouts show up here.</div>'
-        : '<div class="empty-state">No hangouts yet. Create one when you are ready.</div>';
+        : '<div class="empty-state">Nothing planned yet.<br><button class="btn btn-primary btn-sm" data-action="new-hangout" style="margin-top:12px">＋ Create a hangout</button></div>';
       return;
     }
     $(target).innerHTML = items
@@ -1249,15 +1283,15 @@
   function renderGroups() {
     if (!state.groups.length) {
       $("#groupsGrid").innerHTML =
-        '<div class="empty-state">No groups yet. Create your first friend group.</div>';
+        '<div class="empty-state">No groups yet. A group lets you invite the same friends again and again.<br><button class="btn btn-secondary btn-sm" data-action="new-group" style="margin-top:12px">＋ Create a group</button></div>';
       return;
     }
     $("#groupsGrid").innerHTML = state.groups
       .map((g) => {
         const img = safeUrl(g.image_url);
         return `<article class="group-card"><div class="group-cover">${img ? `<img src="${escapeHTML(img)}" alt="">` : "✦"}</div>
-        <div class="group-content"><h3>${escapeHTML(g.name)}</h3><p>${plural(Number(g.member_count) || 1, "member")} · Your friend circle</p>
-        <div class="group-bottom"><small>Private group</small><button class="text-link" data-group-id="${escapeHTML(g.id)}">Details ↗</button></div></div></article>`;
+        <div class="group-content"><h3>${escapeHTML(g.name)}</h3><p>${plural(Number(g.member_count) || 1, "member")} </p>
+        <div class="group-bottom"><small></small><button class="text-link" data-group-id="${escapeHTML(g.id)}">Open ›</button></div></div></article>`;
       })
       .join("");
   }
@@ -1344,7 +1378,7 @@
             ),
           )
           .join("")
-      : '<div class="empty-state">No friends yet. Tap “Add friend” and enter their email to send an invite.</div>';
+      : '<div class="empty-state">No friends yet. Add a friend with their email address.<br><button class="btn btn-primary btn-sm" data-action="add-friend" style="margin-top:12px">＋ Add a friend</button></div>';
   }
 
   function addFriendModal() {
@@ -2260,7 +2294,7 @@
       );
     if (!rows.length) {
       el.innerHTML =
-        '<div class="empty-state">No chats yet. Tap “New chat” to message a friend.</div>';
+        '<div class="empty-state">No chats yet.<br><button class="btn btn-primary btn-sm" data-action="new-chat" style="margin-top:12px">＋ New chat</button></div>';
       return;
     }
     el.innerHTML = rows
@@ -3039,6 +3073,18 @@
       },
     );
 
+    $$("#settingsForm .set-section").forEach((sec, i) => {
+      const hd = sec.querySelector("h3");
+      if (!hd || i === 0) return;
+      const d = document.createElement("details");
+      d.className = sec.className + " set-fold";
+      const sm = document.createElement("summary");
+      sm.textContent = hd.textContent;
+      hd.remove();
+      d.appendChild(sm);
+      while (sec.firstChild) d.appendChild(sec.firstChild);
+      sec.replaceWith(d);
+    });
     const form = $("#settingsForm");
     const renderNotifyBox = () => {
       const box = $("#notifyBox");
