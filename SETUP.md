@@ -18,6 +18,7 @@
       11. `supabase-profilehangouts-update.sql` friends' agenda pages also show hangouts they are going to
       12. `supabase-monthplanner-update.sql`   week + month planner: set a status for one specific date
       13. `supabase-emailcheck-update.sql`      sign-in screen tells people if an email already has an account
+      14. `supabase-full-update.sql`            full hangouts / full days: nobody can join past the max guests
 3. Supabase > Project Settings > API: copy the Project URL and the `anon` public key into `config.js`.
    Never use the `service_role` key in this file.
 4. Optional while testing: Authentication > Providers > Email > turn off "Confirm email".
