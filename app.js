@@ -64,8 +64,6 @@
     profile: null,
     groups: [],
     hangouts: [],
-    spots: {}, // hangout id -> {going, hangout_full, day_full} for hangouts we are invited to
-    fullDays: {}, // friend id -> Set of dates that reached their max guests
     availability: [],
     availDraft: null,
     profiles: {},
@@ -145,20 +143,14 @@
     if (/infinite recursion/i.test(m)) return AGENDA_SETUP_MSG;
     if (/bg_image_url/.test(m))
       return "Background pictures need a database update. Run supabase-background-update.sql in your Supabase SQL Editor, then reload this page.";
-    if (
-      /open_group_chat/.test(m) &&
-      /could not find|schema cache|does not exist/i.test(m)
-    )
+    if (/open_group_chat/.test(m) && /could not find|schema cache|does not exist/i.test(m))
       return "Group chats for friend groups need a database update. Run supabase-groupchat-update.sql in your Supabase SQL Editor, then reload this page.";
     if (
       /moment_requests|request_moment|respond_moment_request/.test(m) &&
       /could not find|schema cache|does not exist/i.test(m)
     )
       return MOMENTS_SETUP_MSG;
-    if (
-      /p_comment|respond_to_hangout\(/.test(m) &&
-      /could not find|schema cache/i.test(m)
-    )
+    if (/p_comment|respond_to_hangout\(/.test(m) && /could not find|schema cache/i.test(m))
       return COMMENTS_SETUP_MSG;
     if (
       /invite_to_hangout|respond_to_hangout|hangout_guests/.test(m) &&
@@ -178,10 +170,7 @@
       )
     )
       return SOCIAL_SETUP_MSG;
-    if (
-      /availability_days|available_from/.test(m) &&
-      /could not find|schema cache|does not exist/i.test(m)
-    )
+    if (/availability_days|available_from/.test(m) && /could not find|schema cache|does not exist/i.test(m))
       return DAYS_SETUP_MSG;
     return m || fallback || "Something went wrong. Please try again.";
   }
@@ -225,6 +214,34 @@
       );
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   }
+  /* ---------- text colour: automatic, bright white or pitch black (kept per device) ---------- */
+  const TEXT_KEY = "setatime_text_color";
+  const getTextMode = () => {
+    try {
+      const v = localStorage.getItem(TEXT_KEY);
+      return v === "white" || v === "black" ? v : "auto";
+    } catch (e) {
+      return "auto";
+    }
+  };
+  const setTextMode = (m) => {
+    try {
+      if (m === "white" || m === "black") localStorage.setItem(TEXT_KEY, m);
+      else localStorage.removeItem(TEXT_KEY);
+    } catch (e) {}
+  };
+  function applyTextColor() {
+    const root = document.documentElement;
+    const m = getTextMode();
+    const props = ["--text", "--muted", "--soft", "--accent-text"];
+    if (m === "auto") {
+      props.forEach((k) => root.style.removeProperty(k));
+    } else {
+      const c = m === "white" ? "#ffffff" : "#000000";
+      props.forEach((k) => root.style.setProperty(k, c));
+    }
+    root.dataset.text = m;
+  }
   function applyTheme(bg, accent, image) {
     bg = validHex(bg) || DEFAULT_THEME.bg;
     accent = validHex(accent) || DEFAULT_THEME.accent;
@@ -245,6 +262,7 @@
     root.classList.toggle("has-bg-image", okImage);
     const meta = $('meta[name="theme-color"]');
     if (meta) meta.content = bg;
+    applyTextColor();
   }
 
   /* ---------- colour wheel (Settings) ---------- */
@@ -261,9 +279,7 @@
       .map((x) => x.toString(16).padStart(2, "0"))
       .join("");
   function hexToHsv(hex) {
-    const [r, g, b] = [1, 3, 5].map(
-      (i) => parseInt(hex.slice(i, i + 2), 16) / 255,
-    );
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
     const max = Math.max(r, g, b),
       d = max - Math.min(r, g, b);
     let h = 0;
@@ -438,9 +454,7 @@
   // Did the person arrive from a "reset your password" email? (read before Supabase clears the address)
   const linkText = `${window.location.hash}&${window.location.search}`;
   let recoveryPending = /type=recovery/.test(linkText);
-  const linkProblem = /error_code=otp_expired|error=access_denied/.test(
-    linkText,
-  );
+  const linkProblem = /error_code=otp_expired|error=access_denied/.test(linkText);
 
   function setAuthMode(mode) {
     state.authMode = mode;
@@ -465,8 +479,7 @@
       ? "Already have an account?"
       : "New to SetATime?";
     $("#authSwitch").textContent = signup ? "Sign in" : "Create an account";
-    $("#authNote").textContent =
-      "Your account and groups are securely stored in your SetATime project.";
+    $("#authNote").textContent = "Your account and groups are securely stored in your SetATime project.";
     renderEmailHint();
   }
   function showAuthMessage(text, kind = "error") {
@@ -568,9 +581,7 @@
       const email = emailInput.value.trim();
 
       if (!email || !emailInput.checkValidity()) {
-        showAuthMessage(
-          "Type your email address above first, then press this again.",
-        );
+        showAuthMessage("Type your email address above first, then press this again.");
         emailInput.reportValidity();
         emailInput.focus();
         return;
@@ -613,20 +624,12 @@
     const signup = state.authMode === "signup";
     let text = "",
       cls = "";
-    if (
-      email &&
-      emailCheck.email === email.toLowerCase() &&
-      emailCheck.known === true
-    ) {
+    if (email && emailCheck.email === email.toLowerCase() && emailCheck.known === true) {
       text = signup
         ? "This email already has an account. Sign in instead."
         : "Welcome back! Enter your password to sign in.";
       cls = "ok";
-    } else if (
-      email &&
-      emailCheck.email === email.toLowerCase() &&
-      emailCheck.known === false
-    ) {
+    } else if (email && emailCheck.email === email.toLowerCase() && emailCheck.known === false) {
       text = signup
         ? "New here. Pick a name and password to create your account."
         : "There's no account with this email yet. Create one below.";
@@ -658,8 +661,7 @@
     emailCheck.email = key;
     emailCheck.known = known;
     if (known === true && state.authMode === "signup") setAuthMode("signin");
-    else if (known === false && state.authMode === "signin")
-      setAuthMode("signup");
+    else if (known === false && state.authMode === "signin") setAuthMode("signup");
     else renderEmailHint();
   }
   $("#authEmail").addEventListener("input", () => {
@@ -760,14 +762,6 @@
     state.availDays = daysMap(d.availabilityDays);
     state.hangouts = d.hangouts.map(normalizeHangout);
     state.hangoutsError = d.hangoutsError || null;
-    const ids = state.hangouts
-      .filter((h) => h.host_id !== me() && h._end >= new Date())
-      .map((h) => h.id);
-    try {
-      state.spots = ids.length ? await api.hangoutSpots(ids) : {};
-    } catch (e) {
-      state.spots = {};
-    }
   }
   async function refreshProfiles(extraIds = []) {
     const ids = new Set(extraIds);
@@ -1046,11 +1040,7 @@
     renderBadges();
     renderStats();
     renderChecklist();
-    if (
-      state.agendaFriend &&
-      !friends().some((f) => f.id === state.agendaFriend)
-    )
-      showAgendaMain();
+    if (state.agendaFriend && !friends().some((f) => f.id === state.agendaFriend)) showAgendaMain();
     if (modalKind === "notifications") showNotifications();
   }
 
@@ -1176,10 +1166,9 @@
       );
     const editing = byDay(state.availDraft || state.availability);
     const saved = byDay(state.availability);
-    if (!keepEditor)
-      $("#availabilityEditor").innerHTML = editing
-        .map(
-          (a, i) => `
+    if (!keepEditor) $("#availabilityEditor").innerHTML = editing
+      .map(
+        (a, i) => `
       <div class="availability-row has-from" data-day="${i}">
         <div class="day-label"><strong>${DAYS[i]}</strong></div>
         <select aria-label="${DAYS[i]} status" data-status>
@@ -1190,8 +1179,8 @@
         <label class="avail-lim" title="Most friends who can join. Leave empty for no limit."><span>Max guests</span><input aria-label="${DAYS[i]} maximum guests" data-limit type="number" inputmode="numeric" min="0" max="30" placeholder="No limit" value="${Number(a.guest_limit) || ""}"></label>
         <label class="avail-from" title="Friends can only ask to hang out from this time. Leave empty for any time."><span>Asks from</span><input aria-label="${DAYS[i]}: friends can ask from" data-from type="time" value="${escapeHTML(a.available_from || "")}"></label>
       </div>`,
-        )
-        .join("");
+      )
+      .join("");
     const n = saved.filter((a) => a.status !== "not_available").length;
     $("#homeAvailability").innerHTML = `<div class="week-mini">${saved
       .map(
@@ -1245,8 +1234,7 @@
   });
 
   function eventLabel(h) {
-    if (h.host_id === me())
-      return h.privacy === "private" ? "Invite only" : "Planned";
+    if (h.host_id === me()) return h.privacy === "private" ? "Invite only" : "Planned";
     const mine = (h.hangout_invites || []).find((i) => i.user_id === me());
     if (!mine) return "Friend's hangout";
     return mine.status === "going"
@@ -1442,48 +1430,26 @@
     Object.fromEntries(
       (rows || []).map((r) => [
         String(r.day).slice(0, 10),
-        {
-          status: r.status,
-          guest_limit: Number(r.guest_limit) || 0,
-          available_from: r.available_from || null,
-        },
+        { status: r.status, guest_limit: Number(r.guest_limit) || 0, available_from: r.available_from || null },
       ]),
     );
   function dayInfo(d, template, days) {
     const ymd = localYmd(d);
     const own = days && days[ymd];
     if (own)
-      return {
-        ymd,
-        status: own.status === "after_work" ? "available" : own.status,
-        guest_limit: Number(own.guest_limit) || 0,
-        available_from: own.available_from || null,
-        custom: true,
-      };
-    const row = (template || []).find(
-      (a) => Number(a.day_of_week) === (d.getDay() + 6) % 7,
-    );
+      return { ymd, status: own.status === "after_work" ? "available" : own.status, guest_limit: Number(own.guest_limit) || 0, available_from: own.available_from || null, custom: true };
+    const row = (template || []).find((a) => Number(a.day_of_week) === (d.getDay() + 6) % 7);
     return {
       ymd,
-      status: row
-        ? row.status === "after_work"
-          ? "available"
-          : row.status
-        : "not_available",
+      status: row ? (row.status === "after_work" ? "available" : row.status) : "not_available",
       guest_limit: row ? Number(row.guest_limit) || 0 : 0,
       available_from: row ? row.available_from || null : null,
       custom: false,
     };
   }
   const hangsOn = (list, ymd) =>
-    list
-      .filter((h) => localYmd(h._start) === ymd)
-      .sort((a, b) => a._start - b._start);
-  const asPlannerHang = (h) => ({
-    ...h,
-    _start: new Date(h.starts_at),
-    _end: new Date(h.ends_at),
-  });
+    list.filter((h) => localYmd(h._start) === ymd).sort((a, b) => a._start - b._start);
+  const asPlannerHang = (h) => ({ ...h, _start: new Date(h.starts_at), _end: new Date(h.ends_at) });
   // everything of yours that belongs on the planner: hangouts you host or have not declined
   const myPlannerHangouts = () =>
     state.hangouts.filter((h) => {
@@ -1494,26 +1460,14 @@
   const plannerKind = (h) => (h.privacy === "private" ? "private" : "open");
   function plannerTag(h) {
     const inv = (h.hangout_invites || []).find((i) => i.user_id === me());
-    if (h.host_id !== me() && inv)
-      return inv.status === "going" ? "Going" : "Invited";
-    return h.privacy === "private"
-      ? "Invite only"
-      : h.privacy === "group"
-        ? "Group"
-        : "Open";
+    if (h.host_id !== me() && inv) return inv.status === "going" ? "Going" : "Invited";
+    return h.privacy === "private" ? "Invite only" : h.privacy === "group" ? "Group" : "Open";
   }
   const dayLong = (d) =>
-    d.toLocaleDateString("en", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-    });
+    d.toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" });
   const statusOptions = (current) =>
     Object.entries(PLANNER_STATUS)
-      .map(
-        ([v, l]) =>
-          `<option value="${v}" ${current === v ? "selected" : ""}>${l}</option>`,
-      )
+      .map(([v, l]) => `<option value="${v}" ${current === v ? "selected" : ""}>${l}</option>`)
       .join("");
   const myPlannerCfg = () => ({
     owner: me(),
@@ -1558,11 +1512,7 @@
     if (mode === "month") {
       title = cur.toLocaleDateString("en", { month: "long", year: "numeric" });
       const first = new Date(cur.getFullYear(), cur.getMonth(), 1);
-      const inMonth = new Date(
-        cur.getFullYear(),
-        cur.getMonth() + 1,
-        0,
-      ).getDate();
+      const inMonth = new Date(cur.getFullYear(), cur.getMonth() + 1, 0).getDate();
       const weeks = Math.ceil((((first.getDay() + 6) % 7) + inMonth) / 7);
       const start = startOfWeek(first);
       const head = SHORT_DAYS.map(
@@ -1580,10 +1530,7 @@
               (h) =>
                 `<span class="pl-chip ${plannerKind(h)}" title="${escapeHTML(h.title)}"><em>${clock(h._start)}</em> ${escapeHTML(h.title)}</span>`,
             )
-            .join("") +
-          (hs.length > 2
-            ? `<span class="pl-more">+${hs.length - 2}</span>`
-            : "");
+            .join("") + (hs.length > 2 ? `<span class="pl-more">+${hs.length - 2}</span>` : "");
         const cls = [
           "pl-cell",
           `st-${info.status}`,
@@ -1689,42 +1636,18 @@
         return (h.hangout_invites || []).some((i) => i.user_id === me());
       })
       .sort((a, b) => a._start - b._start);
-  // Why can't I join this hangout? "" when I can (or I'm the host / already going).
-  const fullReason = (h) => {
-    if (h.host_id === me()) return "";
-    const inv = (h.hangout_invites || []).find((i) => i.user_id === me());
-    if (inv && inv.status === "going") return "";
-    const sp = state.spots[h.id];
-    if (!sp) return "";
-    return sp.hangout_full
-      ? "This hangout is full."
-      : sp.day_full
-        ? "This day is full."
-        : "";
-  };
   const dayTodo = (ymd) =>
-    state.moments.filter(
-      (m) =>
-        m.status === "pending" &&
-        m.proposed_by !== me() &&
-        localYmd(new Date(m.starts_at)) === ymd,
-    ).length +
+    state.moments.filter((m) => m.status === "pending" && m.proposed_by !== me() && localYmd(new Date(m.starts_at)) === ymd).length +
     state.hangouts.filter(
       (h) =>
         h.host_id !== me() &&
         h._end >= new Date() &&
         localYmd(h._start) === ymd &&
-        (h.hangout_invites || []).some(
-          (i) => i.user_id === me() && i.status === "invited",
-        ),
+        (h.hangout_invites || []).some((i) => i.user_id === me() && i.status === "invited"),
     ).length;
   const dsMoments = (ymd) =>
     state.moments
-      .filter(
-        (m) =>
-          (m.status === "pending" || m.status === "declined") &&
-          localYmd(new Date(m.starts_at)) === ymd,
-      )
+      .filter((m) => (m.status === "pending" || m.status === "declined") && localYmd(new Date(m.starts_at)) === ymd)
       .sort((a, b) => t(a.starts_at) - t(b.starts_at));
   function dsGuestsHTML(h) {
     const list = dsGuests[h.id];
@@ -1760,43 +1683,21 @@
       role = past ? "You hosted this" : "You're hosting";
       extra = `<div class="ds-guests" data-ds-guests="${escapeHTML(h.id)}">${dsGuestsHTML(h)}</div>`;
     } else if (inv && inv.status === "invited") {
-      role = past
-        ? `${host} invited you`
-        : `${host} invited you. Will you come?`;
-      const full = past ? "" : fullReason(h);
-      if (!past && full)
-        actions = `<p class="hint full-note">${full} You can join if someone cancels.</p><div class="moment-actions">${rsvp("declined", "Decline", false)}</div>`;
-      else if (!past)
+      role = past ? `${host} invited you` : `${host} invited you. Will you come?`;
+      if (!past)
         actions = `<input class="rsvp-comment" maxlength="200" placeholder="Add a comment (optional)" aria-label="Optional comment"><div class="moment-actions">${rsvp("going", "Accept", true)}${rsvp("declined", "Decline", false)}</div>`;
     } else if (inv && inv.status === "going") {
-      role = past
-        ? `You went. Hosted by ${host}`
-        : `You're going. Hosted by ${host}`;
-      if (!past)
-        actions = `<div class="moment-actions">${rsvp("declined", "Can't make it", false)}</div>`;
+      role = past ? `You went. Hosted by ${host}` : `You're going. Hosted by ${host}`;
+      if (!past) actions = `<div class="moment-actions">${rsvp("declined", "Can't make it", false)}</div>`;
     } else if (inv && inv.status === "declined") {
       role = `You said no. Hosted by ${host}`;
-      const full = past ? "" : fullReason(h);
-      if (!past && full)
-        actions = `<p class="hint full-note">${full} You can join if someone cancels.</p>`;
-      else if (!past)
-        actions = `<div class="moment-actions">${rsvp("going", "Actually, I'll come", true)}</div>`;
+      if (!past) actions = `<div class="moment-actions">${rsvp("going", "Actually, I'll come", true)}</div>`;
     }
-    const tag = past
-      ? "Past"
-      : mine
-        ? plannerTag(h)
-        : inv && inv.status === "going"
-          ? "Going"
-          : inv && inv.status === "declined"
-            ? "Declined"
-            : "Invited";
-    return `<div class="moment-item ds-card ${past ? "past" : ""}"><div class="moment-head"><div class="moment-copy"><strong>${escapeHTML(h.title)}</strong><span>${clock(h._start)} – ${clock(h._end)} · ${role}</span></div><span class="moment-badge">${tag}</span></div>${extra}${actions}<button type="button" class="link-button ds-open" data-event-id="${escapeHTML(h.id)}">Open details ›</button>${mine && !past ? `<button type="button" class="link-button ds-cancel" data-cancel-hangout="${escapeHTML(h.id)}">Cancel hangout</button>` : ""}</div>`;
+    const tag = past ? "Past" : mine ? plannerTag(h) : inv && inv.status === "going" ? "Going" : inv && inv.status === "declined" ? "Declined" : "Invited";
+    return `<div class="moment-item ds-card ${past ? "past" : ""}"><div class="moment-head"><div class="moment-copy"><strong>${escapeHTML(h.title)}</strong><span>${clock(h._start)} – ${clock(h._end)} · ${role}</span></div><span class="moment-badge">${tag}</span></div>${extra}${actions}<button type="button" class="link-button ds-open" data-event-id="${escapeHTML(h.id)}">Open details ›</button></div>`;
   }
   async function dsLoadGuests(ymd) {
-    const hosted = dsHangouts(ymd).filter(
-      (h) => h.host_id === me() && !dsGuests[h.id],
-    );
+    const hosted = dsHangouts(ymd).filter((h) => h.host_id === me() && !dsGuests[h.id]);
     for (const h of hosted) {
       try {
         const list = (await api.listGuests(h.id)) || [];
@@ -1824,19 +1725,14 @@
     const bits = [];
     if (toAnswer) bits.push(`${plural(toAnswer, "thing")} to answer`);
     if (hs.length) bits.push(plural(hs.length, "hangout"));
-    $("#daySub").textContent = bits.length
-      ? bits.join(" · ")
-      : "Nothing planned on this day.";
+    $("#daySub").textContent = bits.length ? bits.join(" · ") : "Nothing planned on this day.";
     const requests = ms.length
       ? `<div class="detail-panel"><strong>Requests</strong><div class="moment-list" style="margin-top:12px">${ms.map(momentCard).join("")}</div></div>`
       : "";
     const hangouts = hs.length
       ? `<div class="detail-panel"><strong>Hangouts</strong><div class="moment-list" style="margin-top:12px">${hs.map(dsHangoutCard).join("")}</div></div>`
       : "";
-    const empty =
-      !ms.length && !hs.length
-        ? `<div class="empty-state">No requests, invites or hangouts on this day.</div>`
-        : "";
+    const empty = !ms.length && !hs.length ? `<div class="empty-state">No requests, invites or hangouts on this day.</div>` : "";
     const settings = past
       ? ""
       : `<div class="detail-panel"><strong>Your availability this day</strong><p class="hint" style="margin:6px 0 12px">${info.custom ? "Set just for this day." : "Following your usual week. Change it to set this day only."}</p>
@@ -1857,44 +1753,21 @@
     );
     renderDaySheet(ymd);
     $("#daySheet").addEventListener("change", (e) => {
-      if (!e.target.closest("[data-ds-status],[data-ds-limit],[data-ds-from]"))
-        return; // not a comment box
+      if (!e.target.closest("[data-ds-status],[data-ds-limit],[data-ds-from]")) return; // not a comment box
       const box = $("#daySheet");
       const status = $("[data-ds-status]", box).value;
-      const limit = Math.max(
-        0,
-        Math.min(30, Number($("[data-ds-limit]", box).value) || 0),
-      );
-      saveDay(
-        ymd,
-        {
-          status,
-          guest_limit: limit,
-          available_from: $("[data-ds-from]", box).value || null,
-        },
-        false,
-      );
+      const limit = Math.max(0, Math.min(30, Number($("[data-ds-limit]", box).value) || 0));
+      saveDay(ymd, { status, guest_limit: limit, available_from: $("[data-ds-from]", box).value || null }, false);
     });
   }
   // editing a row in the week view
   $("#plannerMine").addEventListener("change", (e) => {
     const row = e.target.closest("[data-pl-row]");
-    if (
-      !row ||
-      !e.target.closest("[data-pl-status],[data-pl-limit],[data-pl-from]")
-    )
-      return;
-    const limit = Math.max(
-      0,
-      Math.min(30, Number($("[data-pl-limit]", row).value) || 0),
-    );
+    if (!row || !e.target.closest("[data-pl-status],[data-pl-limit],[data-pl-from]")) return;
+    const limit = Math.max(0, Math.min(30, Number($("[data-pl-limit]", row).value) || 0));
     saveDay(
       row.dataset.plRow,
-      {
-        status: $("[data-pl-status]", row).value,
-        guest_limit: limit,
-        available_from: $("[data-pl-from]", row).value || null,
-      },
+      { status: $("[data-pl-status]", row).value, guest_limit: limit, available_from: $("[data-pl-from]", row).value || null },
       true,
     );
   });
@@ -1926,19 +1799,6 @@
       } catch (e) {
         console.warn("Could not load planner days", e);
       }
-    }
-    let fullSet = new Set(); // this friend's days that reached their max guests
-    if (T.moment) {
-      try {
-        const end = new Date();
-        end.setDate(end.getDate() + 13);
-        fullSet = new Set(
-          await api.fullDaysOf(id, localYmd(new Date()), localYmd(end)),
-        );
-      } catch (e) {
-        console.warn("Could not load full days", e);
-      }
-      state.fullDays[id] = fullSet;
     }
     if (!T.live()) return; // the person closed or switched pages meanwhile
     const dmap = daysMap(dayRows);
@@ -1973,23 +1833,17 @@
         ? "<p>Nothing yet. Set your weekly availability on the Agenda page.</p>"
         : "<p>Nothing to show. Their weekly availability may not be shared with you, or they haven't set it yet.</p>";
     if (T.moment && $(T.moment)) {
-      state.momentAvail[id] = Object.fromEntries(
-        rows.map((a, i) => [i, a.status]),
-      );
+      state.momentAvail[id] = Object.fromEntries(rows.map((a, i) => [i, a.status]));
       const hasAgenda = avail.length > 0;
-      $(T.moment).innerHTML = `<div class="day-chips">${Array.from(
-        { length: 14 },
-        (_, i) => {
-          const d = new Date();
-          d.setDate(d.getDate() + i);
-          const idx = (d.getDay() + 6) % 7;
-          const st = dayInfo(d, avail, dmap).status;
-          const off = hasAgenda && st === "not_available";
-          const full = !off && fullSet.has(localYmd(d));
-          const label = full ? "Full" : !hasAgenda ? "" : off ? "Busy" : "Free";
-          return `<button type="button" class="day-chip ${off || full ? "off" : ""}" data-moment-day="${escapeHTML(id)}|${localYmd(d)}" title="${full ? "This day reached its maximum guests" : off ? "Marked as not available" : "Ask for this day"}"><b>${i === 0 ? "Today" : d.toLocaleDateString("en", { weekday: "short" })}</b><span>${d.getDate()} ${d.toLocaleDateString("en", { month: "short" })}</span><small>${label}</small></button>`;
-        },
-      ).join("")}</div>`;
+      $(T.moment).innerHTML = `<div class="day-chips">${Array.from({ length: 14 }, (_, i) => {
+        const d = new Date();
+        d.setDate(d.getDate() + i);
+        const idx = (d.getDay() + 6) % 7;
+        const st = dayInfo(d, avail, dmap).status;
+        const off = hasAgenda && st === "not_available";
+        const label = !hasAgenda ? "" : off ? "Busy" : "Free";
+        return `<button type="button" class="day-chip ${off ? "off" : ""}" data-moment-day="${escapeHTML(id)}|${localYmd(d)}" title="${off ? "Marked as not available" : "Ask for this day"}"><b>${i === 0 ? "Today" : d.toLocaleDateString("en", { weekday: "short" })}</b><span>${d.getDate()} ${d.toLocaleDateString("en", { month: "short" })}</span><small>${label}</small></button>`;
+      }).join("")}</div>`;
     }
     $(T.hangouts).innerHTML = hangErr
       ? `<p>${escapeHTML(errMsg(hangErr, "Couldn't load hangouts."))}</p>`
@@ -2025,14 +1879,7 @@
     const chip = (attr, id, p, label, active, badge) =>
       `<button type="button" class="agenda-person ${active ? "active" : ""}" ${attr}="${escapeHTML(id)}" aria-pressed="${active}">${avatarImg(p, "avatar avatar-lg")}<span>${escapeHTML(label)}</span>${badge ? `<i class="agenda-badge">${badge}</i>` : ""}</button>`;
     box.innerHTML =
-      chip(
-        "data-agenda-back",
-        me(),
-        person(me()),
-        "You",
-        !state.agendaFriend,
-        0,
-      ) +
+      chip("data-agenda-back", me(), person(me()), "You", !state.agendaFriend, 0) +
       list
         .map((f) => {
           const open = state.moments.filter(
@@ -2048,9 +1895,7 @@
           );
         })
         .join("") +
-      (list.length
-        ? ""
-        : '<p class="agenda-empty">Add friends to see their agendas here.</p>');
+      (list.length ? "" : '<p class="agenda-empty">Add friends to see their agendas here.</p>');
   }
   function showAgendaMain() {
     state.agendaFriend = null;
@@ -2068,8 +1913,7 @@
         (m) =>
           momentOther(m) === id &&
           (m.status === "pending" ||
-            (m.status === "declined" &&
-              Date.now() - t(m.updated_at) < 14 * 864e5)),
+            (m.status === "declined" && Date.now() - t(m.updated_at) < 14 * 864e5)),
       )
       .sort((a, b) => t(b.updated_at) - t(a.updated_at));
     $("#faRequestsPanel").classList.toggle("hidden", !list.length);
@@ -2141,25 +1985,22 @@
         : "<p>Nothing to show here. Their friends list may be private, or they may not have added anyone yet.</p>";
   }
 
+
   /* ==========================================================================
      MOMENT REQUESTS (ask a friend for a time, they accept / decline / suggest another)
      ========================================================================== */
   const pad2 = (n) => String(n).padStart(2, "0");
   const localYmd = (d) =>
     `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  const momentOther = (m) =>
-    m.requester_id === me() ? m.recipient_id : m.requester_id;
+  const momentOther = (m) => (m.requester_id === me() ? m.recipient_id : m.requester_id);
   const awaitingMe = () =>
-    state.moments.filter(
-      (m) => m.status === "pending" && m.proposed_by !== me(),
-    );
+    state.moments.filter((m) => m.status === "pending" && m.proposed_by !== me());
   const momentSlot = (m) => {
     const a = new Date(m.starts_at),
       b = new Date(m.ends_at);
     return `${a.toLocaleDateString("en", { weekday: "short", day: "numeric", month: "short" })} · ${clock(a)} – ${clock(b)}`;
   };
-  const momentSnapshot = () =>
-    new Map(state.moments.map((m) => [m.id, m.updated_at]));
+  const momentSnapshot = () => new Map(state.moments.map((m) => [m.id, m.updated_at]));
 
   async function loadMoments() {
     try {
@@ -2206,17 +2047,14 @@
     renderMoments();
     renderBadges();
     if (modalKind === "notifications") showNotifications();
-    else if (modalKind === "daysheet" && daySheetYmd)
-      renderDaySheet(daySheetYmd);
+    else if (modalKind === "daysheet" && daySheetYmd) renderDaySheet(daySheetYmd);
   }
 
   function momentCard(m) {
     const other = momentOther(m),
       p = person(other);
     const mine = m.proposed_by === me();
-    let line,
-      actions = "",
-      badge = "";
+    let line, actions = "", badge = "";
     if (m.status === "pending" && !mine) {
       line = `${escapeHTML(p.display_name)} ${m.created_at === m.updated_at ? "asks for a moment" : "suggests another time"}`;
       actions = `<button class="btn btn-primary btn-sm" data-moment-accept="${escapeHTML(m.id)}">Accept</button><button class="btn btn-secondary btn-sm" data-moment-counter="${escapeHTML(m.id)}">Other time</button><button class="btn btn-secondary btn-sm" data-moment-decline="${escapeHTML(m.id)}">Decline</button>`;
@@ -2235,17 +2073,10 @@
     if (!panel) return;
     const open = state.moments
       .filter((m) => m.status === "pending")
-      .sort(
-        (a, b) =>
-          (a.proposed_by === me()) - (b.proposed_by === me()) ||
-          t(a.starts_at) - t(b.starts_at),
-      );
+      .sort((a, b) => (a.proposed_by === me()) - (b.proposed_by === me()) || t(a.starts_at) - t(b.starts_at));
     // Accepted requests become a hangout and leave this list; cancelled ones are gone too.
     const done = state.moments
-      .filter(
-        (m) =>
-          m.status === "declined" && Date.now() - t(m.updated_at) < 14 * 864e5,
-      )
+      .filter((m) => m.status === "declined" && Date.now() - t(m.updated_at) < 14 * 864e5)
       .sort((a, b) => t(b.updated_at) - t(a.updated_at))
       .slice(0, 8);
     panel.classList.toggle("hidden", !open.length && !done.length);
@@ -2279,11 +2110,7 @@
     if (v.minFor)
       $("#momentForm input[name=date]").addEventListener("change", (e) => {
         const m = v.minFor(e.target.value);
-        $("#momentHint").textContent = m
-          ? `${v.who} takes requests from ${m} on this day.`
-          : v.hint
-            ? ""
-            : "";
+        $("#momentHint").textContent = m ? `${v.who} takes requests from ${m} on this day.` : v.hint ? "" : "";
       });
     onSubmit($("#momentForm"), async (f) => {
       const start = new Date(`${f.get("date")}T${f.get("start_time")}`);
@@ -2291,9 +2118,7 @@
       if (!(end > start)) end = new Date(end.getTime() + 864e5); // ends after midnight
       const minFrom = v.minFor ? v.minFor(f.get("date")) : null;
       if (minFrom && f.get("start_time") < minFrom)
-        throw new Error(
-          `${v.who} only takes requests from ${minFrom} on that day.`,
-        );
+        throw new Error(`${v.who} only takes requests from ${minFrom} on that day.`);
       await onDone({
         title: v.askTitle ? String(f.get("title") || "").trim() : undefined,
         starts_at: start.toISOString(),
@@ -2308,11 +2133,8 @@
     const fp = state.friendPlanner;
     const off =
       fp && fp.id === id
-        ? dayInfo(new Date(`${ymd}T12:00`), fp.template, fp.days).status ===
-          "not_available"
-        : state.momentAvail &&
-          state.momentAvail[id] &&
-          state.momentAvail[id][idx] === "not_available";
+        ? dayInfo(new Date(`${ymd}T12:00`), fp.template, fp.days).status === "not_available"
+        : state.momentAvail && state.momentAvail[id] && state.momentAvail[id][idx] === "not_available";
     const dayFrom = (day) => {
       if (!fp || fp.id !== id) return null;
       const di = dayInfo(new Date(`${day}T12:00`), fp.template, fp.days);
@@ -2327,10 +2149,7 @@
         askTitle: true,
         date: ymd,
         start: from0 && from0 > "18:00" ? from0 : "18:00",
-        end:
-          from0 && from0 >= "18:00"
-            ? `${String(Math.min(23, Number(from0.slice(0, 2)) + 2)).padStart(2, "0")}:${from0.slice(3)}`
-            : "20:00",
+        end: from0 && from0 >= "18:00" ? `${String(Math.min(23, Number(from0.slice(0, 2)) + 2)).padStart(2, "0")}:${from0.slice(3)}` : "20:00",
         minFor: dayFrom,
         who: p.display_name,
         placeholder: "Anything you want to add",
@@ -2727,9 +2546,7 @@
     const c = conv(state.activeChat);
     if (!c) return;
     if (c.kind !== "group") return deleteChat();
-    const admin = c.members.some(
-      (m) => m.user_id === me() && m.role === "admin",
-    );
+    const admin = c.members.some((m) => m.user_id === me() && m.role === "admin");
     const g = c.group_id && state.groups.find((x) => x.id === c.group_id);
     showModal(`<h2>Remove “${escapeHTML(chatTitle(c))}”</h2>
       <p class="modal-sub">${g ? `This is the chat of your group “${escapeHTML(g.name)}”. You stay in the group and can open the chat again from the group.` : "Choose what should happen with this group chat."}</p>
@@ -2782,19 +2599,14 @@
       html += `<div class="detail-panel"><strong>Desktop notifications</strong><p class="hint" style="margin:6px 0 10px">Get a pop-up on this computer when something new arrives while SetATime is in another tab or window.</p><button class="btn btn-primary btn-sm" data-action="enable-desktop-notify">Turn on</button></div>`;
     if (state.socialError)
       html += `<div class="empty-state">${escapeHTML(state.socialError)}</div>`;
-    else if (
-      !inc.length &&
-      !unread.length &&
-      !invites.length &&
-      !awaitingMe().length
-    )
+    else if (!inc.length && !unread.length && !invites.length && !awaitingMe().length)
       html +=
         '<div class="empty-state">Friend requests, hangout invites and new messages will show up here.</div>';
     if (invites.length) {
       html += `<div class="detail-panel"><strong>Hangout invites</strong><div class="people-list" style="margin-top:12px">${invites
         .map(
           (h) =>
-            `<div class="invite-item"><div class="person-row">${avatarImg(person(h.host_id))}<div class="person-copy"><strong>${escapeHTML(h.title)}</strong><small>${escapeHTML(person(h.host_id).display_name)} · ${h._start.toLocaleString("en", { weekday: "short" })} ${clock(h._start)}</small></div><div class="person-actions">${fullReason(h) ? `<span class="full-badge" title="${escapeHTML(fullReason(h))} You can join if someone cancels.">Full</span>` : `<button class="btn btn-primary btn-sm" data-rsvp="${escapeHTML(h.id)}:going">Going</button>`}<button class="btn btn-secondary btn-sm" data-rsvp="${escapeHTML(h.id)}:declined">Can't make it</button></div></div>${fullReason(h) ? "" : `<input class="rsvp-comment" maxlength="200" placeholder="Add a comment (optional)" aria-label="Optional comment">`}</div>`,
+            `<div class="invite-item"><div class="person-row">${avatarImg(person(h.host_id))}<div class="person-copy"><strong>${escapeHTML(h.title)}</strong><small>${escapeHTML(person(h.host_id).display_name)} · ${h._start.toLocaleString("en", { weekday: "short" })} ${clock(h._start)}</small></div><div class="person-actions"><button class="btn btn-primary btn-sm" data-rsvp="${escapeHTML(h.id)}:going">Going</button><button class="btn btn-secondary btn-sm" data-rsvp="${escapeHTML(h.id)}:declined">Can't make it</button></div></div><input class="rsvp-comment" maxlength="200" placeholder="Add a comment (optional)" aria-label="Optional comment"></div>`,
         )
         .join("")}</div></div>`;
     }
@@ -2831,9 +2643,7 @@
       .toISOString()
       .slice(0, 10);
     const pick =
-      typeof presetYmd === "string" &&
-      /^\d{4}-\d{2}-\d{2}$/.test(presetYmd) &&
-      presetYmd >= today
+      typeof presetYmd === "string" && /^\d{4}-\d{2}-\d{2}$/.test(presetYmd) && presetYmd >= today
         ? presetYmd
         : today;
     showModal(`<h2>Create a hangout</h2><p class="modal-sub">Set the details and choose who to invite.</p>
@@ -2865,27 +2675,18 @@
             ? "Only the friends you tick get an invitation. Nobody else can see this hangout."
             : "Everyone in the group gets an invitation.";
     };
-    $("#hangoutForm select[name=audience]").addEventListener(
-      "change",
-      syncAudience,
-    );
+    $("#hangoutForm select[name=audience]").addEventListener("change", syncAudience);
     onSubmit($("#hangoutForm"), async (f) => {
       const audience = f.get("audience");
-      const group =
-        audience === "group"
-          ? state.groups.find((g) => g.id === f.get("group_id"))
-          : null;
+      const group = audience === "group" ? state.groups.find((g) => g.id === f.get("group_id")) : null;
       let inviteIds = [];
       if (audience === "friends") inviteIds = friends().map((x) => x.id);
       else if (audience === "specific") {
         inviteIds = f.getAll("friend");
-        if (!inviteIds.length)
-          throw new Error("Pick at least one friend to invite.");
+        if (!inviteIds.length) throw new Error("Pick at least one friend to invite.");
       } else {
         if (!group) throw new Error("Pick a group to invite.");
-        inviteIds = (group.group_members || [])
-          .map((m) => m.user_id)
-          .filter((id) => id !== me());
+        inviteIds = (group.group_members || []).map((m) => m.user_id).filter((id) => id !== me());
       }
       const start = new Date(`${f.get("date")}T${f.get("start_time")}`);
       let end = new Date(`${f.get("date")}T${f.get("end_time")}`);
@@ -2897,11 +2698,7 @@
           ends_at: end.toISOString(),
           guest_limit: Number(f.get("guest_limit")),
           privacy:
-            audience === "specific"
-              ? "private"
-              : audience === "group"
-                ? "group"
-                : "friends",
+            audience === "specific" ? "private" : audience === "group" ? "group" : "friends",
           group_id: group ? group.id : null,
         },
         me(),
@@ -2932,33 +2729,15 @@
   }
   function showHangout(h) {
     const d = h._start;
-    const ico = (path) =>
-      `<b class="detail-ico"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg></b>`;
-    const ICON_DATE =
-      '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>';
-    const ICON_SPOTS =
-      '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2 .7 3.5 2.6 3.5 5.6"/>';
-    const ICON_HOST =
-      '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>';
-    const ICON_AUDIENCE =
-      '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>';
-    const audience =
-      h.privacy === "private"
-        ? "Only invited friends"
-        : h.privacy === "friends"
-          ? "All friends"
-          : `Group: ${escapeHTML(h.group_name)}`;
-    showModal(
-      `<h2>${escapeHTML(h.title)}</h2><p class="modal-sub">Hangout details</p><div class="detail-stack">
-      <div class="detail-row">${ico(ICON_DATE)}<span>${d.toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" })} · ${clock(h._start)} – ${clock(h._end)}</span></div>
-      <div class="detail-row">${ico(ICON_SPOTS)}<span>Up to ${plural(Number(h.guest_limit) || 0, "person").replace(/^0 /, "— ")}</span></div>
-      ${h.host_id && h.host_id !== me() ? `<div class="detail-row">${ico(ICON_HOST)}<span>Hosted by ${escapeHTML(person(h.host_id).display_name)}</span></div>` : ""}
-      <div class="detail-row">${ico(ICON_AUDIENCE)}<span>${audience}</span></div>
+    showModal(`<h2>${escapeHTML(h.title)}</h2><p class="modal-sub">Hangout details</p><div class="detail-stack">
+      <div class="detail-row"><b>▦</b>${d.toLocaleDateString("en", { weekday: "long", day: "numeric", month: "long" })} · ${clock(h._start)} – ${clock(h._end)}</div>
+      <div class="detail-row"><b>♧</b>Up to ${plural(Number(h.guest_limit) || 0, "person").replace(/^0 /, "— ")}</div>
+      <div class="detail-row"><b>♙</b>${escapeHTML(h.group_name)}</div>
+      ${h.host_id && h.host_id !== me() ? `<div class="detail-row"><b>◉</b>Hosted by ${escapeHTML(person(h.host_id).display_name)}</div>` : ""}
+      <div class="detail-row"><b>♢</b>${h.privacy === "private" ? "Only invited friends" : h.privacy === "friends" ? "All their friends" : "Selected group"}</div>
       <div class="detail-panel"><strong>Guests</strong><div id="hangoutGuests"><p>Loading…</p></div></div>
       <div id="hangoutRsvp"></div><div id="hangoutInviteMore"></div></div>
-      <div class="modal-actions">${h.host_id === me() && h._end >= new Date() ? `<button class="btn btn-danger" data-cancel-hangout="${escapeHTML(h.id)}">Cancel hangout</button>` : ""}<button class="btn btn-primary" data-close>Done</button></div>`,
-      { kind: "hangout:" + h.id },
-    );
+      <div class="modal-actions"><button class="btn btn-primary" data-close>Done</button></div>`, { kind: "hangout:" + h.id });
     loadHangoutGuests(h);
   }
   async function loadHangoutGuests(h) {
@@ -2968,9 +2747,7 @@
     try {
       guests = await api.listGuests(h.id);
     } catch (e) {
-      if (modalKind === kind)
-        $("#hangoutGuests").innerHTML =
-          `<p>${escapeHTML(errMsg(e, "Couldn't load the guest list."))}</p>`;
+      if (modalKind === kind) $("#hangoutGuests").innerHTML = `<p>${escapeHTML(errMsg(e, "Couldn't load the guest list."))}</p>`;
       return;
     }
     await refreshProfiles(guests.map((g) => g.user_id));
@@ -2988,51 +2765,28 @@
         ? `<p style="margin:14px 0 8px;font-size:11px;color:var(--soft)">${title} · ${list.length}</p><div class="people-list">${list.map(guestRow).join("")}</div>`
         : "";
     $("#hangoutGuests").innerHTML =
-      going.length || invited.length || declined.length
-        ? group("Going", going) +
-          (isHost
-            ? group("Invited, no answer yet", invited) +
-              group("Can't make it", declined)
-            : "")
-        : '<p style="color:var(--soft)">No one yet.</p>';
+      `<p>${going.length} going${limit ? ` of ${limit} places` : ""}</p>` +
+      (going.length || invited.length || declined.length
+        ? group("Going", going) + (isHost ? group("Invited, no answer yet", invited) + group("Can't make it", declined) : "")
+        : '<p style="color:var(--soft)">No one yet.</p>');
     // answer buttons for guests
     const mine = guests.find((g) => g.user_id === me());
     if (!isHost && h._end >= new Date()) {
       const status = mine ? mine.status : null;
-      let fullNote = "";
-      if (status !== "going") {
-        if (limit && going.length >= limit) fullNote = "This hangout is full.";
-        else {
-          try {
-            const sp = (await api.hangoutSpots([h.id]))[h.id];
-            if (sp && sp.hangout_full) fullNote = "This hangout is full.";
-            else if (sp && sp.day_full) fullNote = "This day is full.";
-          } catch (e) {}
-        }
-        if (modalKind !== kind) return;
-      }
-      $("#hangoutRsvp").innerHTML = fullNote
-        ? `<div class="detail-panel"><strong>${fullNote}</strong><p class="hint" style="margin:6px 0 12px">You can join if someone cancels.</p>${status === "declined" ? "" : `<button class="btn btn-secondary btn-sm" data-rsvp="${escapeHTML(h.id)}:declined">Can't make it</button>`}</div>`
-        : `<div class="detail-panel"><strong>${status === "going" ? "You're going" : status === "declined" ? "You can't make it" : "Will you join?"}</strong><input class="rsvp-comment" maxlength="200" placeholder="Add a comment (optional)" aria-label="Optional comment" value="${escapeHTML((mine && mine.comment) || "")}">${status ? '<p style="margin:8px 0 0;font-size:11px;color:var(--soft)">Press an answer again to save a changed comment.</p>' : ""}<div class="modal-actions" style="justify-content:flex-start;margin-top:12px"><button class="btn ${status === "declined" ? "btn-secondary" : "btn-primary"} btn-sm" aria-pressed="${status === "going"}" data-rsvp="${escapeHTML(h.id)}:going">${status === "going" ? "✓ " : ""}Going</button><button class="btn ${status === "declined" ? "btn-primary" : "btn-secondary"} btn-sm" aria-pressed="${status === "declined"}" data-rsvp="${escapeHTML(h.id)}:declined">${status === "declined" ? "✓ " : ""}Can't make it</button></div></div>`;
+      $("#hangoutRsvp").innerHTML = `<div class="detail-panel"><strong>${status === "going" ? "You're going" : status === "declined" ? "You can't make it" : "Will you join?"}</strong><input class="rsvp-comment" maxlength="200" placeholder="Add a comment (optional)" aria-label="Optional comment" value="${escapeHTML((mine && mine.comment) || "")}">${status ? '<p style="margin:8px 0 0;font-size:11px;color:var(--soft)">Press an answer again to save a changed comment.</p>' : ""}<div class="modal-actions" style="justify-content:flex-start;margin-top:12px"><button class="btn ${status === "declined" ? "btn-secondary" : "btn-primary"} btn-sm" aria-pressed="${status === "going"}" data-rsvp="${escapeHTML(h.id)}:going">${status === "going" ? "✓ " : ""}Going</button><button class="btn ${status === "declined" ? "btn-primary" : "btn-secondary"} btn-sm" aria-pressed="${status === "declined"}" data-rsvp="${escapeHTML(h.id)}:declined">${status === "declined" ? "✓ " : ""}Can't make it</button></div></div>`;
     }
     // host: invite more friends
     if (isHost && h._end >= new Date()) {
       const already = new Set(guests.map((g) => g.user_id));
       const more = friends().filter((f) => !already.has(f.id));
       if (more.length) {
-        $("#hangoutInviteMore").innerHTML =
-          `<form id="inviteMoreForm" class="detail-panel"><strong>Invite more friends</strong><div class="pick-list">${more.map((f) => `<label class="pick-row"><input type="checkbox" name="friend" value="${escapeHTML(f.id)}">${avatarImg(person(f.id))}<span>${escapeHTML(person(f.id).display_name)}</span></label>`).join("")}</div><div class="modal-actions" style="justify-content:flex-start"><button class="btn btn-primary btn-sm">Invite selected</button><button type="button" class="btn btn-secondary btn-sm" data-invite-all="${escapeHTML(h.id)}">Invite all</button></div></form>`;
+        $("#hangoutInviteMore").innerHTML = `<form id="inviteMoreForm" class="detail-panel"><strong>Invite more friends</strong><div class="pick-list">${more.map((f) => `<label class="pick-row"><input type="checkbox" name="friend" value="${escapeHTML(f.id)}">${avatarImg(person(f.id))}<span>${escapeHTML(person(f.id).display_name)}</span></label>`).join("")}</div><div class="modal-actions" style="justify-content:flex-start"><button class="btn btn-primary btn-sm">Invite selected</button><button type="button" class="btn btn-secondary btn-sm" data-invite-all="${escapeHTML(h.id)}">Invite all</button></div></form>`;
         onSubmit($("#inviteMoreForm"), async (f) => {
           const ids = f.getAll("friend");
-          if (!ids.length)
-            throw new Error("Pick at least one friend to invite.");
+          if (!ids.length) throw new Error("Pick at least one friend to invite.");
           const n = await api.inviteToHangout(h.id, ids);
           await refreshHangoutView(h.id);
-          toast(
-            n
-              ? `${plural(n, "friend")} invited.`
-              : "They were already invited.",
-          );
+          toast(n ? `${plural(n, "friend")} invited.` : "They were already invited.");
         });
       }
     }
@@ -3047,29 +2801,6 @@
     const h = state.hangouts.find((x) => x.id === id);
     if (h) showHangout(h);
     else closeModal();
-  }
-  // The host cancels a hangout: it disappears for everyone who was invited.
-  async function cancelHangoutAction(id) {
-    const h = state.hangouts.find((x) => x.id === id);
-    if (!h || h.host_id !== me()) return;
-    if (
-      !confirm(
-        `Cancel “${h.title}”? It disappears for everyone you invited. This can't be undone.`,
-      )
-    )
-      return;
-    await api.cancelHangout(id);
-    const wasDaySheet = modalKind === "daysheet";
-    await loadCore();
-    await refreshProfiles();
-    renderEvents("#homeEvents");
-    renderEvents("#allEvents");
-    renderStats();
-    renderBadges();
-    renderMyPlanner();
-    if (wasDaySheet && daySheetYmd) renderDaySheet(daySheetYmd);
-    else closeModal();
-    toast("Hangout cancelled.");
   }
   async function answerInvite(value, el) {
     const [id, status] = value.split(":");
@@ -3092,7 +2823,11 @@
       const h = state.hangouts.find((x) => x.id === id);
       if (h) showHangout(h);
     }
-    toast(status === "going" ? "You're going." : "Got it, you can't make it.");
+    toast(
+      status === "going"
+        ? "You're going."
+        : "Got it, you can't make it.",
+    );
   }
   function createGroup() {
     showModal(`<h2>Create a group</h2><p class="modal-sub">Bring one of your friend circles together.</p>
@@ -3296,6 +3031,14 @@
             <div class="upload-row"><div class="bg-preview" id="bgPreview" aria-hidden="true"></div><label class="upload-label">Choose a picture<input id="bgFile" type="file" accept="image/*"></label></div>
             <button type="button" class="link-button" id="bgRemove">Remove picture</button>
           </div>
+          <div class="field"><span>Text colour (all text)</span>
+            <div class="text-choice" role="group" aria-label="Text colour">
+              <button type="button" class="text-opt" data-text-mode="auto">Automatic</button>
+              <button type="button" class="text-opt tw" data-text-mode="white">Bright white</button>
+              <button type="button" class="text-opt tb" data-text-mode="black">Pitch black</button>
+            </div>
+            <p class="hint">Hard to read on your background? Pick white or black. Saved on this device.</p>
+          </div>
           <button type="button" class="link-button" id="resetTheme">Reset colours</button>
           <p class="hint">Changes show right away and are saved automatically on all your devices.</p>
         </section>
@@ -3412,7 +3155,23 @@
         setWheelOpen(key, open);
       }
     });
+    const markTextMode = () =>
+      $$("[data-text-mode]").forEach((b) => {
+        const on = b.dataset.textMode === getTextMode();
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", String(on));
+      });
+    markTextMode();
+    $$("[data-text-mode]").forEach((b) =>
+      b.addEventListener("click", () => {
+        setTextMode(b.dataset.textMode);
+        applyTextColor();
+        markTextMode();
+      }),
+    );
     $("#resetTheme").addEventListener("click", () => {
+      setTextMode("auto");
+      markTextMode();
       draft.bg = DEFAULT_THEME.bg;
       draft.accent = DEFAULT_THEME.accent;
       refresh();
@@ -3448,13 +3207,7 @@
     refresh();
 
     /* ----- auto-save: every change is saved a moment after it is made ----- */
-    const FIELDS = [
-      "display_name",
-      "bio",
-      "profile_visibility",
-      "friends_visibility",
-      "agenda_visibility",
-    ];
+    const FIELDS = ["display_name", "bio", "profile_visibility", "friends_visibility", "agenda_visibility"];
     const cur = {
       display_name: p.display_name || "",
       bio: p.bio || "",
@@ -3477,37 +3230,22 @@
       });
     async function doSave() {
       const base = state.profile || {};
-      const snap = {
-        ...cur,
-        bg: draft.bg,
-        accent: draft.accent,
-        image: draft.image,
-        file: draft.file,
-      };
+      const snap = { ...cur, bg: draft.bg, accent: draft.accent, image: draft.image, file: draft.file };
       let avatar = base.avatar_url || null;
       if (snap.avatarFile) {
-        avatar = await api.uploadImage(
-          me(),
-          "avatar",
-          await resizeImage(snap.avatarFile, 512),
-        );
+        avatar = await api.uploadImage(me(), "avatar", await resizeImage(snap.avatarFile, 512));
         if (cur.avatarFile === snap.avatarFile) cur.avatarFile = null;
       }
       let bgImage = snap.file ? null : snap.image;
       if (snap.file) {
-        bgImage = await api.uploadImage(
-          me(),
-          "background",
-          await resizeImage(snap.file, 1600),
-        );
+        bgImage = await api.uploadImage(me(), "background", await resizeImage(snap.file, 1600));
         if (draft.file === snap.file) {
           draft.file = null;
           draft.image = bgImage;
         }
       }
       const patch = {
-        display_name:
-          String(snap.display_name).trim() || base.display_name || "",
+        display_name: String(snap.display_name).trim() || base.display_name || "",
         bio: String(snap.bio || "").trim() || null,
         avatar_url: avatar,
         bg_color: snap.bg,
@@ -3527,11 +3265,7 @@
       renderProfile();
       if (!document.body.contains(form)) {
         // the window was closed while saving
-        applyTheme(
-          updated.bg_color,
-          updated.accent_color,
-          updated.bg_image_url,
-        );
+        applyTheme(updated.bg_color, updated.accent_color, updated.bg_image_url);
         toast("Settings saved.");
       }
     }
@@ -3551,11 +3285,7 @@
           setStatus("Couldn't save");
           toast(errMsg(err));
           if (!document.body.contains(form) && state.profile)
-            applyTheme(
-              state.profile.bg_color,
-              state.profile.accent_color,
-              state.profile.bg_image_url,
-            );
+            applyTheme(state.profile.bg_color, state.profile.accent_color, state.profile.bg_image_url);
         },
       );
       return chain;
@@ -3616,9 +3346,7 @@
       const result = await DESKTOP.ask();
       if (result === "granted") toast("Desktop notifications are on.");
       else if (result === "denied")
-        toast(
-          "Notifications are blocked in your browser settings for this site.",
-        );
+        toast("Notifications are blocked in your browser settings for this site.");
       showNotifications();
     },
     "chat-back": closeThread,
@@ -3650,119 +3378,74 @@
     ["data-remove-friend", removeFriend],
     ["data-friend-chat", startChatWith],
     ["data-rsvp", answerInvite],
-    [
-      "data-moment-day",
-      (v) => {
-        const [id, ymd] = v.split("|");
-        if (state.fullDays[id] && state.fullDays[id].has(ymd)) {
-          toast("That day is full. Try another day.");
-          return;
-        }
-        askMoment(id, ymd);
-      },
-    ],
-    ["data-cancel-hangout", cancelHangoutAction],
-    [
-      "data-pl-mode",
-      (v) => {
-        plannerView.mode = v;
-        renderPlanners();
-      },
-    ],
-    [
-      "data-pl-nav",
-      (v) => {
-        const n = Number(v),
-          c = plannerView.cursor;
-        if (n === 0) plannerView.cursor = new Date();
-        else if (plannerView.mode === "month")
-          plannerView.cursor = new Date(c.getFullYear(), c.getMonth() + n, 1);
-        else {
-          const x = new Date(c);
-          x.setDate(x.getDate() + 7 * n);
-          plannerView.cursor = x;
-        }
-        renderPlanners();
-      },
-    ],
-    [
-      "data-pl-reset",
-      (ymd, el) => saveDay(ymd, null, Boolean(el.closest("[data-pl-row]"))),
-    ],
-    [
-      "data-pl-plan",
-      (ymd) => {
-        closeModal();
-        createHangout(ymd);
-      },
-    ],
-    [
-      "data-pl-day",
-      (v) => {
-        const [owner, ymd] = v.split("|");
-        if (owner === me()) openDaySheet(ymd);
-        else if (ymd >= localYmd(new Date())) askMoment(owner, ymd);
-      },
-    ],
-    [
-      "data-group-chat",
-      async (id) => {
-        const cid = await api.openGroupChat(id);
-        try {
-          await loadSocial();
-        } catch (e) {
-          console.warn("Could not refresh chats", e);
-        }
-        renderChatList();
-        renderBadges();
-        closeModal();
-        await openChat(cid);
-      },
-    ],
-    [
-      "data-friend-agenda",
-      (id) => {
-        closeModal();
-        return openFriendAgenda(id);
-      },
-    ],
+    ["data-moment-day", (v) => {
+      const [id, ymd] = v.split("|");
+      askMoment(id, ymd);
+    }],
+    ["data-pl-mode", (v) => {
+      plannerView.mode = v;
+      renderPlanners();
+    }],
+    ["data-pl-nav", (v) => {
+      const n = Number(v),
+        c = plannerView.cursor;
+      if (n === 0) plannerView.cursor = new Date();
+      else if (plannerView.mode === "month")
+        plannerView.cursor = new Date(c.getFullYear(), c.getMonth() + n, 1);
+      else {
+        const x = new Date(c);
+        x.setDate(x.getDate() + 7 * n);
+        plannerView.cursor = x;
+      }
+      renderPlanners();
+    }],
+    ["data-pl-reset", (ymd, el) => saveDay(ymd, null, Boolean(el.closest("[data-pl-row]")))],
+    ["data-pl-plan", (ymd) => {
+      closeModal();
+      createHangout(ymd);
+    }],
+    ["data-pl-day", (v) => {
+      const [owner, ymd] = v.split("|");
+      if (owner === me()) openDaySheet(ymd);
+      else if (ymd >= localYmd(new Date())) askMoment(owner, ymd);
+    }],
+    ["data-group-chat", async (id) => {
+      const cid = await api.openGroupChat(id);
+      try {
+        await loadSocial();
+      } catch (e) {
+        console.warn("Could not refresh chats", e);
+      }
+      renderChatList();
+      renderBadges();
+      closeModal();
+      await openChat(cid);
+    }],
+    ["data-friend-agenda", (id) => {
+      closeModal();
+      return openFriendAgenda(id);
+    }],
     ["data-agenda-back", () => showAgendaMain()],
     ["data-moment-counter", (id) => counterMoment(id)],
-    [
-      "data-moment-accept",
-      async (id) => {
-        await api.respondMoment(id, "accept");
-        await afterMomentChange("Accepted. It's in your hangouts now.");
-      },
-    ],
-    [
-      "data-moment-decline",
-      async (id) => {
-        if (!confirm("Decline this request?")) return;
-        await api.respondMoment(id, "decline");
-        await afterMomentChange("Declined.");
-      },
-    ],
-    [
-      "data-moment-cancel",
-      async (id) => {
-        await api.respondMoment(id, "cancel");
-        await afterMomentChange("Request cancelled.");
-      },
-    ],
+    ["data-moment-accept", async (id) => {
+      await api.respondMoment(id, "accept");
+      await afterMomentChange("Accepted. It's in your hangouts now.");
+    }],
+    ["data-moment-decline", async (id) => {
+      if (!confirm("Decline this request?")) return;
+      await api.respondMoment(id, "decline");
+      await afterMomentChange("Declined.");
+    }],
+    ["data-moment-cancel", async (id) => {
+      await api.respondMoment(id, "cancel");
+      await afterMomentChange("Request cancelled.");
+    }],
     [
       "data-invite-all",
       async (id) => {
-        const n = await api.inviteToHangout(
-          id,
-          friends().map((f) => f.id),
-        );
+        const n = await api.inviteToHangout(id, friends().map((f) => f.id));
         await refreshHangoutView(id);
-        toast(
-          n
-            ? `${plural(n, "friend")} invited.`
-            : "All your friends were already invited.",
-        );
+        toast(n ? `${plural(n, "friend")} invited.` : "All your friends were already invited.");
       },
     ],
     ["data-group-remove", (v) => removeFromGroup(v, false)],
@@ -3871,12 +3554,8 @@
       );
     } else {
       showView("auth");
-      showAuthMessage(
-        "SetATime isn't connected to its database yet. Add your Supabase URL and key in config.js (see SETUP.md), then reload.",
-      );
-      $$("#authForm input, #authForm button, #authSwitch").forEach(
-        (el) => (el.disabled = true),
-      );
+      showAuthMessage("SetATime isn't connected to its database yet. Add your Supabase URL and key in config.js (see SETUP.md), then reload.");
+      $$("#authForm input, #authForm button, #authSwitch").forEach((el) => (el.disabled = true));
       return;
     }
     api.onAuthChange((event, user) => {

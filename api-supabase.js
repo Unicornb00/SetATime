@@ -140,23 +140,6 @@
       }
       return { groups, hangouts, availability, availabilityDays, hangoutsError };
     },
-    // How full are these hangouts? {hangout id: {going, max_guests, hangout_full, day_full}}.
-    // Needs supabase-full-update.sql; without it nothing is marked full (the server still refuses).
-    async hangoutSpots(ids) {
-      if (!ids.length) return {};
-      const { data, error } = await client.rpc("hangout_spots", { p_ids: ids });
-      if (error) return {};
-      return Object.fromEntries((data || []).map((r) => [r.hangout_id, r]));
-    },
-    async fullDaysOf(userId, from, to) {
-      const { data, error } = await client.rpc("full_days_of", { p_user: userId, p_from: from, p_to: to });
-      if (error) return [];
-      return (data || []).map((d) => String(d).slice(0, 10));
-    },
-    async cancelHangout(id) {
-      const rows = must(await client.from("hangouts").delete().eq("id", id).select("id"));
-      if (!rows || !rows.length) throw new Error("Only the host can cancel a hangout.");
-    },
     async inviteToHangout(hangoutId, userIds) {
       return (
         must(
