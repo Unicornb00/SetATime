@@ -219,14 +219,14 @@
   const getTextMode = () => {
     try {
       const v = localStorage.getItem(TEXT_KEY);
-      return v === "white" || v === "black" ? v : "auto";
+      return v === "white" || v === "black" || validHex(v) ? v : "auto";
     } catch (e) {
       return "auto";
     }
   };
   const setTextMode = (m) => {
     try {
-      if (m === "white" || m === "black") localStorage.setItem(TEXT_KEY, m);
+      if (m === "white" || m === "black" || validHex(m)) localStorage.setItem(TEXT_KEY, m);
       else localStorage.removeItem(TEXT_KEY);
     } catch (e) {}
   };
@@ -237,10 +237,10 @@
     if (m === "auto") {
       props.forEach((k) => root.style.removeProperty(k));
     } else {
-      const c = m === "white" ? "#ffffff" : "#000000";
+      const c = m === "white" ? "#ffffff" : m === "black" ? "#000000" : m;
       props.forEach((k) => root.style.setProperty(k, c));
     }
-    root.dataset.text = m;
+    root.dataset.text = m === "auto" ? "auto" : "custom";
   }
   function applyTheme(bg, accent, image) {
     bg = validHex(bg) || DEFAULT_THEME.bg;
@@ -3001,6 +3001,7 @@
       accent: validHex(p.accent_color) || DEFAULT_THEME.accent,
       image: p.bg_image_url || null, // saved address, or a preview of a new file
       file: null,
+      text: validHex(getTextMode()) || "#ffffff",
     };
     const swatches = (list, key) =>
       list
@@ -3036,7 +3037,9 @@
               <button type="button" class="text-opt" data-text-mode="auto">Automatic</button>
               <button type="button" class="text-opt tw" data-text-mode="white">Bright white</button>
               <button type="button" class="text-opt tb" data-text-mode="black">Pitch black</button>
+              <button type="button" class="swatch custom" data-wheel-toggle="text" title="Colour wheel" aria-label="Text colour: colour wheel" aria-expanded="false"></button>
             </div>
+            <div class="wheel-panel hidden" data-wheel="text"><div class="wheel-box"><canvas class="wheel-canvas" aria-label="Colour wheel"></canvas><span class="wheel-dot"></span></div><input type="range" class="wheel-bright" min="0" max="100" step="1" aria-label="Brightness"></div>
             <p class="hint">Hard to read on your background? Pick white or black. Saved on this device.</p>
           </div>
           <button type="button" class="link-button" id="resetTheme">Reset colours</button>
@@ -3112,6 +3115,13 @@
         () => draft[key],
         (hex) => {
           draft[key] = hex;
+          if (key === "text") {
+            setTextMode(hex);
+            applyTextColor();
+            markTextMode();
+            refresh();
+            return;
+          }
           refresh();
           queueSave(600);
         },
