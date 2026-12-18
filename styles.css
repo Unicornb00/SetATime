@@ -2382,15 +2382,6 @@ input[type="time"]::-webkit-calendar-picker-indicator { display: none; -webkit-a
 .email-hint.new { color: var(--accent-text); }
 
 
-/* ---- text colour choice (Settings > Appearance) ---- */
-.text-choice { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
-.text-opt {
-  padding: 10px 14px; border-radius: 10px; font-size: 14px; font-weight: 600;
-  border: 1px solid var(--line2); background: var(--surface2); color: var(--text); cursor: pointer;
-}
-.text-opt.tw { background: #000; color: #fff; }
-.text-opt.tb { background: #fff; color: #000; }
-.text-opt.on { outline: 3px solid var(--accent); outline-offset: 2px; }
 /* with a chosen text colour, form fields and buttons follow it too */
 :root:not([data-text="auto"]) input, :root:not([data-text="auto"]) select, :root:not([data-text="auto"]) textarea,
 :root:not([data-text="auto"]) .btn-secondary, :root:not([data-text="auto"]) .link-button, :root:not([data-text="auto"]) .text-link,

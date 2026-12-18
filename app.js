@@ -214,33 +214,18 @@
       );
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   }
-  /* ---------- text colour: automatic, bright white or pitch black (kept per device) ---------- */
-  const TEXT_KEY = "setatime_text_color";
-  const getTextMode = () => {
-    try {
-      const v = localStorage.getItem(TEXT_KEY);
-      return v === "white" || v === "black" || validHex(v) ? v : "auto";
-    } catch (e) {
-      return "auto";
-    }
-  };
-  const setTextMode = (m) => {
-    try {
-      if (m === "white" || m === "black" || validHex(m)) localStorage.setItem(TEXT_KEY, m);
-      else localStorage.removeItem(TEXT_KEY);
-    } catch (e) {}
-  };
-  function applyTextColor() {
+  /* ---------- text colour: when the accent is black or white, ALL text uses that colour ---------- */
+  function applyTextColor(accent) {
     const root = document.documentElement;
-    const m = getTextMode();
+    const a = String(accent || "").toLowerCase();
     const props = ["--text", "--muted", "--soft", "--accent-text"];
-    if (m === "auto") {
-      props.forEach((k) => root.style.removeProperty(k));
+    if (a === "#000000" || a === "#ffffff") {
+      props.forEach((k) => root.style.setProperty(k, a));
+      root.dataset.text = "custom";
     } else {
-      const c = m === "white" ? "#ffffff" : m === "black" ? "#000000" : m;
-      props.forEach((k) => root.style.setProperty(k, c));
+      props.forEach((k) => root.style.removeProperty(k));
+      root.dataset.text = "auto";
     }
-    root.dataset.text = m === "auto" ? "auto" : "custom";
   }
   function applyTheme(bg, accent, image) {
     bg = validHex(bg) || DEFAULT_THEME.bg;
@@ -262,7 +247,7 @@
     root.classList.toggle("has-bg-image", okImage);
     const meta = $('meta[name="theme-color"]');
     if (meta) meta.content = bg;
-    applyTextColor();
+    applyTextColor(accent);
   }
 
   /* ---------- colour wheel (Settings) ---------- */
@@ -3001,7 +2986,6 @@
       accent: validHex(p.accent_color) || DEFAULT_THEME.accent,
       image: p.bg_image_url || null, // saved address, or a preview of a new file
       file: null,
-      text: validHex(getTextMode()) || "#ffffff",
     };
     const swatches = (list, key) =>
       list
@@ -3010,10 +2994,10 @@
             `<button type="button" class="swatch" style="--sw:${hex}" data-swatch="${key}" data-color="${hex}" title="${name}" aria-label="${name}"></button>`,
         )
         .join("");
-    const colorField = (label, key) =>
+    const colorField = (label, key, wheel = true) =>
       `<div class="field"><span>${label}</span>
-            <div class="swatch-row">${swatches(BASIC_COLORS, key)}<button type="button" class="swatch custom" data-wheel-toggle="${key}" title="Colour wheel" aria-label="${label}: colour wheel" aria-expanded="false"></button></div>
-            <div class="wheel-panel hidden" data-wheel="${key}"><div class="wheel-box"><canvas class="wheel-canvas" aria-label="Colour wheel"></canvas><span class="wheel-dot"></span></div><input type="range" class="wheel-bright" min="0" max="100" step="1" aria-label="Brightness"></div>
+            <div class="swatch-row">${swatches(BASIC_COLORS, key)}${wheel ? `<button type="button" class="swatch custom" data-wheel-toggle="${key}" title="Colour wheel" aria-label="${label}: colour wheel" aria-expanded="false"></button>` : ""}</div>
+            ${wheel ? `<div class="wheel-panel hidden" data-wheel="${key}"><div class="wheel-box"><canvas class="wheel-canvas" aria-label="Colour wheel"></canvas><span class="wheel-dot"></span></div><input type="range" class="wheel-bright" min="0" max="100" step="1" aria-label="Brightness"></div>` : ""}
           </div>`;
     const opt = (value, label, current) =>
       `<option value="${value}" ${current === value ? "selected" : ""}>${label}</option>`;
@@ -3027,20 +3011,10 @@
         </section>
         <section class="set-section"><h3>Appearance</h3>
           ${colorField("Background colour", "bg")}
-          ${colorField("Accent colour", "accent")}
+          ${colorField("Accent colour (also the colour of all text)", "accent", false)}
           <div class="field"><span>Background picture (optional)</span>
             <div class="upload-row"><div class="bg-preview" id="bgPreview" aria-hidden="true"></div><label class="upload-label">Choose a picture<input id="bgFile" type="file" accept="image/*"></label></div>
             <button type="button" class="link-button" id="bgRemove">Remove picture</button>
-          </div>
-          <div class="field"><span>Text colour (all text)</span>
-            <div class="text-choice" role="group" aria-label="Text colour">
-              <button type="button" class="text-opt" data-text-mode="auto">Automatic</button>
-              <button type="button" class="text-opt tw" data-text-mode="white">Bright white</button>
-              <button type="button" class="text-opt tb" data-text-mode="black">Pitch black</button>
-              <button type="button" class="swatch custom" data-wheel-toggle="text" title="Colour wheel" aria-label="Text colour: colour wheel" aria-expanded="false"></button>
-            </div>
-            <div class="wheel-panel hidden" data-wheel="text"><div class="wheel-box"><canvas class="wheel-canvas" aria-label="Colour wheel"></canvas><span class="wheel-dot"></span></div><input type="range" class="wheel-bright" min="0" max="100" step="1" aria-label="Brightness"></div>
-            <p class="hint">Hard to read on your background? Pick white or black. Saved on this device.</p>
           </div>
           <button type="button" class="link-button" id="resetTheme">Reset colours</button>
           <p class="hint">Changes show right away and are saved automatically on all your devices.</p>
@@ -3115,13 +3089,6 @@
         () => draft[key],
         (hex) => {
           draft[key] = hex;
-          if (key === "text") {
-            setTextMode(hex);
-            applyTextColor();
-            markTextMode();
-            refresh();
-            return;
-          }
           refresh();
           queueSave(600);
         },
@@ -3165,23 +3132,7 @@
         setWheelOpen(key, open);
       }
     });
-    const markTextMode = () =>
-      $$("[data-text-mode]").forEach((b) => {
-        const on = b.dataset.textMode === getTextMode();
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-pressed", String(on));
-      });
-    markTextMode();
-    $$("[data-text-mode]").forEach((b) =>
-      b.addEventListener("click", () => {
-        setTextMode(b.dataset.textMode);
-        applyTextColor();
-        markTextMode();
-      }),
-    );
     $("#resetTheme").addEventListener("click", () => {
-      setTextMode("auto");
-      markTextMode();
       draft.bg = DEFAULT_THEME.bg;
       draft.accent = DEFAULT_THEME.accent;
       refresh();
